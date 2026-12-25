@@ -1,0 +1,2271 @@
+{
+  "schema_version": 1,
+  "artifact_type": "billing_test_vectors",
+  "data_classification": "SYNTHETIC_ONLY",
+  "product": "YUE 企业 AI 工作台",
+  "spec_scope": "V1 企业钱包 企业自然月预算 成员自然月限额 部门共享预算不在本文件范围",
+  "generated_on": "2026-11-26",
+  "currency": "CNY",
+  "amount_unit": "micro_cny",
+  "micro_cny_per_cny": 1000000,
+  "semantics": {
+    "integer_money": "所有*_micro_cny字段均为整数或明确标注的null，不能使用浮点保存金额。",
+    "price_decimal": "单价为十进制字符串，单位CNY每1000000 tokens。",
+    "input_tokens_total": "总输入，包含缓存命中输入。",
+    "input_cached_tokens": "总输入的子集；未缓存输入=总输入-缓存输入。不得另把总输入完整计一次费用。",
+    "output_reasoning_tokens_subset": "本测试认证路由中推理token是output_tokens_total子集，不另行相加。不同供应商语义必须由适配器认证。",
+    "request_charge_formula": "ROUND_HALF_UP((uncached_input*input_rate+cached_input*cached_rate+output_total*output_rate),0)，结果为微元；该简式成立因单位为CNY每百万token且1CNY等于百万微元。",
+    "rounding": "各维度高精度计算，整个请求汇总后只四舍五入一次到微元；无最低收费。",
+    "wallet_available": "posted_balance-reserved；预算扣减计数不等于钱包再扣一次。",
+    "limit_null": "没有该层数值上限，仍记录用量并执行其他适用约束；remaining返回null。",
+    "limit_zero": "禁止新的收费准入。",
+    "default_timezone": "Asia/Shanghai",
+    "calendar_boundary": "周期左闭右开；按服务器成功准入时间冻结周期，跨月响应不挪入新周期。",
+    "expected_accounting": "expected.accounting_after是本场景完整期望快照，不是增量。给定状态只用于各自独立场景，不跨场景累积。",
+    "duplicate_events": "每个给定唯一事件最多记账一次；new_*计数相对场景开始。",
+    "settlement_zero": "保留零费用结算记录但不增加零金额财务DEBIT；释放全部预留。",
+    "uncertain_usage": "null或缺字段不是0；待核对保留预留，不因超时自动释放。",
+    "budget_errors": "错误码按本PRD测试契约命名；上游客户端需接收兼容的错误结构和request_id。",
+    "department_budget_enabled": false,
+    "only_certified_text_responses": true,
+    "external_charged_tools_enabled": false,
+    "default_tenant_id": "tenant-001",
+    "default_member_id": "member-001",
+    "test_warning": "这是合成测试输入及预期结果，不是已完成的产品测试报告，也不证明任何网关实现已通过。",
+    "api_money_serialization": "本文件为领域测试数据，微元使用精确JSON整数；实际HTTP API须按PRD序列化为十进制整数字符串。不得用IEEE754浮点解析超出安全范围的整数。"
+  },
+  "price_versions": {
+    "price_text_v1": {
+      "currency": "CNY",
+      "unit": "CNY_PER_1000000_TOKENS",
+      "input_uncached": "2.50000000",
+      "input_cached": "0.25000000",
+      "output_total": "10.00000000",
+      "effective_at": "2026-11-01T00:00:00Z",
+      "dimensions": [
+        "input_uncached_tokens",
+        "input_cached_tokens",
+        "output_tokens_total"
+      ]
+    },
+    "price_text_v2": {
+      "currency": "CNY",
+      "unit": "CNY_PER_1000000_TOKENS",
+      "input_uncached": "2.50000000",
+      "input_cached": "0.25000000",
+      "output_total": "20.00000000",
+      "effective_at": "2026-11-26T04:00:00Z",
+      "dimensions": [
+        "input_uncached_tokens",
+        "input_cached_tokens",
+        "output_tokens_total"
+      ]
+    },
+    "price_round_half": {
+      "currency": "CNY",
+      "unit": "CNY_PER_1000000_TOKENS",
+      "input_uncached": "0.25000000",
+      "input_cached": "0.00000000",
+      "output_total": "0.25000000",
+      "dimensions": [
+        "input_uncached_tokens",
+        "input_cached_tokens",
+        "output_tokens_total"
+      ]
+    },
+    "price_round_below_half": {
+      "currency": "CNY",
+      "unit": "CNY_PER_1000000_TOKENS",
+      "input_uncached": "0.24999999",
+      "input_cached": "0.00000000",
+      "output_total": "0.24999999",
+      "dimensions": [
+        "input_uncached_tokens",
+        "input_cached_tokens",
+        "output_tokens_total"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "BILL-001",
+      "title": "普通文本请求按照总输入和总输出计费",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "usage": {
+          "input_tokens_total": 1000,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 1000
+        },
+        "usage_source": "trusted_provider_adapter",
+        "termination_reason": "completed"
+      },
+      "expected": {
+        "input_uncached_tokens": 1000,
+        "amount_cny_before_rounding": "0.01250000",
+        "calculated_sales_amount_micro_cny": 12500,
+        "customer_charge_micro_cny": 12500,
+        "request_state": "SETTLED",
+        "reservation_state": "SETTLED",
+        "new_sales_debit_entries": 1,
+        "new_settlement_records": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 987500,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 987500
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 12500,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 987500
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 12500,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 487500
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL01",
+        "BIL02",
+        "BIL03",
+        "BIL04"
+      ]
+    },
+    {
+      "id": "BILL-002",
+      "title": "缓存输入为总输入子集避免重复计费",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "usage": {
+          "input_tokens_total": 2000,
+          "input_cached_tokens": 1500,
+          "output_tokens_total": 300
+        },
+        "usage_source": "trusted_provider_adapter",
+        "termination_reason": "completed"
+      },
+      "expected": {
+        "input_uncached_tokens": 500,
+        "amount_cny_before_rounding": "0.00462500",
+        "calculated_sales_amount_micro_cny": 4625,
+        "customer_charge_micro_cny": 4625,
+        "request_state": "SETTLED",
+        "reservation_state": "SETTLED",
+        "new_sales_debit_entries": 1,
+        "new_settlement_records": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 995375,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 995375
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 4625,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 995375
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 4625,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 495375
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL03",
+        "BIL04"
+      ]
+    },
+    {
+      "id": "BILL-003",
+      "title": "请求汇总后半微元四舍五入为一微元",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 1,
+            "available_micro_cny": 999999
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 1,
+              "remaining_micro_cny": 999999
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 1,
+              "remaining_micro_cny": 499999
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 1,
+        "price_version_id": "price_round_half"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "usage": {
+          "input_tokens_total": 1,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 1
+        },
+        "usage_source": "trusted_provider_adapter",
+        "termination_reason": "completed"
+      },
+      "expected": {
+        "input_uncached_tokens": 1,
+        "amount_cny_before_rounding": "0.00000050",
+        "calculated_sales_amount_micro_cny": 1,
+        "customer_charge_micro_cny": 1,
+        "request_state": "SETTLED",
+        "reservation_state": "SETTLED",
+        "new_sales_debit_entries": 1,
+        "new_settlement_records": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 999999,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 999999
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 1,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 999999
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 1,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 499999
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL02",
+        "BIL03"
+      ]
+    },
+    {
+      "id": "BILL-004",
+      "title": "请求汇总小于半微元计为零且不强加最低收费",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 1,
+            "available_micro_cny": 999999
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 1,
+              "remaining_micro_cny": 999999
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 1,
+              "remaining_micro_cny": 499999
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 1,
+        "price_version_id": "price_round_below_half"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "usage": {
+          "input_tokens_total": 1,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 1
+        },
+        "usage_source": "trusted_provider_adapter",
+        "termination_reason": "completed"
+      },
+      "expected": {
+        "input_uncached_tokens": 1,
+        "amount_cny_before_rounding": "0.00000049999998",
+        "calculated_sales_amount_micro_cny": 0,
+        "customer_charge_micro_cny": 0,
+        "request_state": "SETTLED",
+        "reservation_state": "SETTLED",
+        "new_sales_debit_entries": 0,
+        "new_settlement_records": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL02",
+        "BIL03"
+      ]
+    },
+    {
+      "id": "BILL-005",
+      "title": "推理输出为输出总量子集不得再次收费",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "usage": {
+          "input_tokens_total": 100,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 500,
+          "output_reasoning_tokens_subset": 200
+        },
+        "usage_source": "trusted_provider_adapter",
+        "termination_reason": "completed"
+      },
+      "expected": {
+        "input_uncached_tokens": 100,
+        "amount_cny_before_rounding": "0.00525000",
+        "calculated_sales_amount_micro_cny": 5250,
+        "customer_charge_micro_cny": 5250,
+        "request_state": "SETTLED",
+        "reservation_state": "SETTLED",
+        "new_sales_debit_entries": 1,
+        "new_settlement_records": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 994750,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 994750
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 5250,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 994750
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 5250,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 494750
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL03"
+      ]
+    },
+    {
+      "id": "BILL-006",
+      "title": "用户取消流仍按可信的已发生用量收费",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "usage": {
+          "input_tokens_total": 500,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 100
+        },
+        "usage_source": "trusted_provider_adapter",
+        "termination_reason": "user_cancelled"
+      },
+      "expected": {
+        "input_uncached_tokens": 500,
+        "amount_cny_before_rounding": "0.00225000",
+        "calculated_sales_amount_micro_cny": 2250,
+        "customer_charge_micro_cny": 2250,
+        "request_state": "SETTLED",
+        "reservation_state": "SETTLED",
+        "new_sales_debit_entries": 1,
+        "new_settlement_records": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 997750,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 997750
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 2250,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 997750
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 2250,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 497750
+            }
+          }
+        },
+        "automatic_refund": false,
+        "automatic_retry": false
+      },
+      "requirement_ids": [
+        "BIL04",
+        "BIL05"
+      ]
+    },
+    {
+      "id": "BILL-007",
+      "title": "可信显式零用量可以释放全部预留",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "usage": {
+          "input_tokens_total": 0,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 0
+        },
+        "usage_source": "trusted_provider_adapter",
+        "termination_reason": "completed"
+      },
+      "expected": {
+        "input_uncached_tokens": 0,
+        "amount_cny_before_rounding": "0.00000000",
+        "calculated_sales_amount_micro_cny": 0,
+        "customer_charge_micro_cny": 0,
+        "request_state": "SETTLED",
+        "reservation_state": "SETTLED",
+        "new_sales_debit_entries": 0,
+        "new_settlement_records": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "released_unspent_micro_cny": 100000
+      },
+      "requirement_ids": [
+        "BIL04",
+        "BIL05"
+      ]
+    },
+    {
+      "id": "BILL-008",
+      "title": "用量缺失超过一天仍待核对不得按零退款",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "OBSERVE_UNCERTAIN_USAGE",
+        "usage": null,
+        "elapsed_seconds": 86401,
+        "provider_execution": "unknown"
+      },
+      "expected": {
+        "request_state": "RECONCILIATION_REQUIRED",
+        "customer_charge_micro_cny": null,
+        "new_sales_debit_entries": 0,
+        "released_micro_cny": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "reconciliation_escalated": true,
+        "automatic_refund": false,
+        "automatic_retry": false
+      },
+      "requirement_ids": [
+        "BIL04",
+        "BIL05"
+      ]
+    },
+    {
+      "id": "BILL-009",
+      "title": "缺失输出字段与输出零不同",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "SETTLE_USAGE",
+        "usage": {
+          "input_tokens_total": 1000,
+          "input_cached_tokens": 0
+        }
+      },
+      "expected": {
+        "request_state": "RECONCILIATION_REQUIRED",
+        "error_code": "USAGE_INCOMPLETE",
+        "new_sales_debit_entries": 0,
+        "released_micro_cny": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL03",
+        "BIL05"
+      ]
+    },
+    {
+      "id": "BILL-010",
+      "title": "缓存输入大于总输入的异常用量不结算",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "SETTLE_USAGE",
+        "usage": {
+          "input_tokens_total": 100,
+          "input_cached_tokens": 101,
+          "output_tokens_total": 10
+        }
+      },
+      "expected": {
+        "request_state": "RECONCILIATION_REQUIRED",
+        "error_code": "USAGE_INVALID",
+        "new_sales_debit_entries": 0,
+        "released_micro_cny": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "route_requires_investigation": true
+      },
+      "requirement_ids": [
+        "BIL03",
+        "BIL05"
+      ]
+    },
+    {
+      "id": "BILL-011",
+      "title": "一元余额下五十个并发请求每个预留一角最多准入十个",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 10000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 10000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 10000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 10000000
+            }
+          }
+        },
+        "all_requests_share_tenant_and_member": true,
+        "all_requests_have_unique_ids": true
+      },
+      "operation": {
+        "type": "ADMIT_CONCURRENT",
+        "request_count": 50,
+        "required_reservation_each_micro_cny": 100000,
+        "settle_during_test": false
+      },
+      "expected": {
+        "admitted_count": 10,
+        "rejected_count": 40,
+        "rejection_code": "WALLET_INSUFFICIENT",
+        "upstream_dispatch_count": 10,
+        "active_reservation_count": 10,
+        "total_reserved_micro_cny": 1000000,
+        "new_sales_debit_entries": 0,
+        "admitted_request_id_selection": "nondeterministic_any_10",
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 1000000,
+            "available_micro_cny": 0
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 10000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 1000000,
+              "remaining_micro_cny": 9000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 10000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 1000000,
+              "remaining_micro_cny": 9000000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL02",
+        "BIL04",
+        "BIL08"
+      ]
+    },
+    {
+      "id": "BILL-012",
+      "title": "两设备两密钥汇总到同一成员月限额",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 150000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 150000
+            }
+          }
+        },
+        "device_ids": [
+          "device-A",
+          "device-B"
+        ],
+        "credential_ids": [
+          "credential-A",
+          "credential-B"
+        ],
+        "both_credentials_member_id": "member-001"
+      },
+      "operation": {
+        "type": "ADMIT_CONCURRENT",
+        "request_count": 2,
+        "required_reservation_each_micro_cny": 100000,
+        "settle_during_test": false
+      },
+      "expected": {
+        "admitted_count": 1,
+        "rejected_count": 1,
+        "rejection_code": "MEMBER_BUDGET_EXCEEDED",
+        "upstream_dispatch_count": 1,
+        "new_sales_debit_entries": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 150000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 50000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL02",
+        "BIL04"
+      ]
+    },
+    {
+      "id": "BILL-013",
+      "title": "同一用量事件重放十次只扣一次",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "request_state": "DISPATCHED",
+        "request_id": "request-dup",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "REPLAY_USAGE_EVENT",
+        "repeat_count": 10,
+        "external_event_key": "provider:upstream-001:final:1",
+        "usage": {
+          "input_tokens_total": 1000,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 1000
+        }
+      },
+      "expected": {
+        "processed_event_count": 1,
+        "duplicate_event_count": 9,
+        "new_sales_debit_entries": 1,
+        "new_settlement_records": 1,
+        "customer_charge_micro_cny": 12500,
+        "request_state": "SETTLED",
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 987500,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 987500
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 12500,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 987500
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 12500,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 487500
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL01",
+        "BIL04",
+        "BIL08",
+        "API01"
+      ]
+    },
+    {
+      "id": "BILL-014",
+      "title": "同一准入幂等键重复五次只有一个预留和一次出网",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "tenant_id": "tenant-001",
+        "credential_id": "credential-A"
+      },
+      "operation": {
+        "type": "REPLAY_ADMISSION",
+        "repeat_count": 5,
+        "idempotency_key": "admit-001",
+        "payload_fingerprint": "hmac-sha256:payload-A",
+        "required_reservation_micro_cny": 100000
+      },
+      "expected": {
+        "logical_request_count": 1,
+        "active_reservation_count": 1,
+        "upstream_dispatch_count": 1,
+        "idempotent_replay_count": 4,
+        "new_sales_debit_entries": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL04",
+        "API01"
+      ]
+    },
+    {
+      "id": "BILL-015",
+      "title": "同一幂等键不同请求内容返回冲突且不增加预留",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        },
+        "existing_idempotency_key": "admit-001",
+        "existing_payload_fingerprint": "hmac-sha256:payload-A",
+        "existing_request_state": "RESERVED"
+      },
+      "operation": {
+        "type": "ADMIT",
+        "idempotency_key": "admit-001",
+        "payload_fingerprint": "hmac-sha256:payload-B",
+        "required_reservation_micro_cny": 100000
+      },
+      "expected": {
+        "http_status": 409,
+        "error_code": "IDEMPOTENCY_CONFLICT",
+        "additional_upstream_dispatch_count": 0,
+        "additional_reservation_count": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL04",
+        "API01"
+      ]
+    },
+    {
+      "id": "BILL-016",
+      "title": "北京时间跨月请求按成功准入月份记账",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            },
+            "2026-12": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 400000
+            },
+            "2026-12": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "timezone": "Asia/Shanghai",
+        "request_admitted_at": "2026-11-30T15:59:59.900Z",
+        "request_budget_period": "2026-11",
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "received_at": "2026-11-30T16:00:01.000Z",
+        "usage": {
+          "input_tokens_total": 1000,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 1000
+        }
+      },
+      "expected": {
+        "charged_budget_period": "2026-11",
+        "customer_charge_micro_cny": 12500,
+        "new_sales_debit_entries": 1,
+        "request_state": "SETTLED",
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 987500,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 987500
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 12500,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 987500
+            },
+            "2026-12": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 12500,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 487500
+            },
+            "2026-12": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "december_counters_unchanged": true
+      },
+      "requirement_ids": [
+        "BIL04",
+        "BIL06"
+      ]
+    },
+    {
+      "id": "BILL-017",
+      "title": "生效价格变更不改已准入请求的价格快照",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 200000,
+            "available_micro_cny": 800000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 200000,
+              "remaining_micro_cny": 800000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 200000,
+              "remaining_micro_cny": 300000
+            }
+          }
+        },
+        "requests": [
+          {
+            "request_id": "req-old-price",
+            "admitted_at": "2026-11-26T03:59:59Z",
+            "price_version_id": "price_text_v1",
+            "reservation_micro_cny": 100000
+          },
+          {
+            "request_id": "req-new-price",
+            "admitted_at": "2026-11-26T04:00:00Z",
+            "price_version_id": "price_text_v2",
+            "reservation_micro_cny": 100000
+          }
+        ]
+      },
+      "operation": {
+        "type": "SETTLE_TWO_REQUESTS",
+        "settled_at": "2026-11-26T04:05:00Z",
+        "usage_each": {
+          "input_tokens_total": 1000,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 1000
+        }
+      },
+      "expected": {
+        "charges_micro_cny": {
+          "req-old-price": 12500,
+          "req-new-price": 22500
+        },
+        "total_customer_charge_micro_cny": 35000,
+        "new_sales_debit_entries": 2,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 965000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 965000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 35000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 965000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 35000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 465000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL03",
+        "BIL04"
+      ]
+    },
+    {
+      "id": "BILL-018",
+      "title": "企业月预算不足即使钱包有钱也拒绝",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 5000,
+            "available_micro_cny": 995000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 100000,
+              "settled_micro_cny": 90000,
+              "reserved_micro_cny": 5000,
+              "remaining_micro_cny": 5000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 20000,
+              "reserved_micro_cny": 5000,
+              "remaining_micro_cny": 475000
+            }
+          }
+        }
+      },
+      "operation": {
+        "type": "ADMIT",
+        "required_reservation_micro_cny": 10000
+      },
+      "expected": {
+        "http_status": 402,
+        "error_code": "TENANT_BUDGET_EXCEEDED",
+        "upstream_dispatch_count": 0,
+        "new_sales_debit_entries": 0,
+        "new_reservation_count": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 5000,
+            "available_micro_cny": 995000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 100000,
+              "settled_micro_cny": 90000,
+              "reserved_micro_cny": 5000,
+              "remaining_micro_cny": 5000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 20000,
+              "reserved_micro_cny": 5000,
+              "remaining_micro_cny": 475000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL02",
+        "BIL04",
+        "BIL06"
+      ]
+    },
+    {
+      "id": "BILL-019",
+      "title": "已撤销设备密钥在限额充足时仍不可调用",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "credential_revoked_at": "2026-11-26T02:00:00Z",
+        "credential_expires_at": "2026-12-01T00:00:00Z"
+      },
+      "operation": {
+        "type": "ADMIT",
+        "server_time": "2026-11-26T02:01:01Z",
+        "required_reservation_micro_cny": 100000
+      },
+      "expected": {
+        "http_status": 403,
+        "error_code": "ACCOUNT_DISABLED",
+        "upstream_dispatch_count": 0,
+        "new_reservation_count": 0,
+        "new_sales_debit_entries": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "IAM04",
+        "NFR06"
+      ]
+    },
+    {
+      "id": "BILL-020",
+      "title": "实际用量超授权预留时不将客户扣成负数",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 100000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 0
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 100000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 0
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 100000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 0
+            }
+          }
+        },
+        "reservation_micro_cny": 100000,
+        "price_version_id": "price_text_v1",
+        "fault_injection": "模拟上游越过已认证输出上限的计量缺陷"
+      },
+      "operation": {
+        "type": "SETTLE_TRUSTED_USAGE",
+        "usage": {
+          "input_tokens_total": 0,
+          "input_cached_tokens": 0,
+          "output_tokens_total": 12000
+        },
+        "provider_actual_cost_micro_cny": 120000
+      },
+      "expected": {
+        "calculated_sales_amount_micro_cny": 120000,
+        "customer_charge_micro_cny": 100000,
+        "unbilled_sales_variance_micro_cny": 20000,
+        "platform_net_procurement_loss_micro_cny": 20000,
+        "platform_net_procurement_loss_note": "本例明确给定采购成本等于120000微元；一般不能由销售差额推断采购损失。",
+        "request_state": "SETTLED",
+        "anomaly_code": "RESERVATION_UPPER_BOUND_BREACH",
+        "new_sales_debit_entries": 1,
+        "model_route_status": "PAUSED_PENDING_RECERTIFICATION",
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 0,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 0
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 100000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 0
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 100000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 0
+            }
+          }
+        },
+        "customer_posted_balance_must_be_nonnegative": true,
+        "automatic_extra_debit": false
+      },
+      "requirement_ids": [
+        "BIL03",
+        "BIL04",
+        "BIL08"
+      ]
+    },
+    {
+      "id": "BILL-021",
+      "title": "同一到账流水重复确认不能重复充值",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 0,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 0
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "topup_status": "PENDING_CONFIRMATION",
+        "bank_evidence_verified": true
+      },
+      "operation": {
+        "type": "REPLAY_CONFIRM_TOPUP",
+        "repeat_count": 10,
+        "topup_id": "topup-001",
+        "external_bank_ref": "SYNTHETIC-BANK-001",
+        "idempotency_key": "topup-confirm-001",
+        "amount_micro_cny": 5000000,
+        "currency": "CNY"
+      },
+      "expected": {
+        "new_wallet_credit_entries": 1,
+        "duplicate_confirmation_count": 9,
+        "topup_status": "CONFIRMED",
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 5000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 5000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "monthly_limits_unchanged": true
+      },
+      "requirement_ids": [
+        "BIL07",
+        "BIL08",
+        "API01"
+      ]
+    },
+    {
+      "id": "BILL-022",
+      "title": "提高成员限额不会给企业钱包充值",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 3720000000,
+            "reserved_micro_cny": 35000000,
+            "available_micro_cny": 3685000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 5000000000,
+              "settled_micro_cny": 1280000000,
+              "reserved_micro_cny": 35000000,
+              "remaining_micro_cny": 3685000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000000,
+              "settled_micro_cny": 113500000,
+              "reserved_micro_cny": 8000000,
+              "remaining_micro_cny": 378500000
+            }
+          }
+        },
+        "current_budget_version": 3
+      },
+      "operation": {
+        "type": "UPDATE_MEMBER_LIMIT",
+        "new_limit_micro_cny": 800000000,
+        "if_match_version": 3
+      },
+      "expected": {
+        "new_budget_version": 4,
+        "new_wallet_credit_entries": 0,
+        "new_sales_debit_entries": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 3720000000,
+            "reserved_micro_cny": 35000000,
+            "available_micro_cny": 3685000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 5000000000,
+              "settled_micro_cny": 1280000000,
+              "reserved_micro_cny": 35000000,
+              "remaining_micro_cny": 3685000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 800000000,
+              "settled_micro_cny": 113500000,
+              "reserved_micro_cny": 8000000,
+              "remaining_micro_cny": 678500000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL02",
+        "BIL06"
+      ]
+    },
+    {
+      "id": "BILL-023",
+      "title": "账本不可验证时拒绝新收费请求",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "authoritative_database_available": false,
+        "cached_wallet_balance_micro_cny": 1000000
+      },
+      "operation": {
+        "type": "ADMIT",
+        "required_reservation_micro_cny": 100000
+      },
+      "expected": {
+        "http_status": 503,
+        "error_code": "BUDGET_STATE_UNAVAILABLE",
+        "upstream_dispatch_count": 0,
+        "new_reservation_count": 0,
+        "new_sales_debit_entries": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "used_cached_balance_to_admit": false
+      },
+      "requirement_ids": [
+        "BIL04",
+        "BIL05",
+        "BIL08"
+      ]
+    },
+    {
+      "id": "BILL-024",
+      "title": "成员零限额禁止收费调用",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 0,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 0
+            }
+          }
+        }
+      },
+      "operation": {
+        "type": "ADMIT",
+        "required_reservation_micro_cny": 1
+      },
+      "expected": {
+        "http_status": 402,
+        "error_code": "MEMBER_BUDGET_EXCEEDED",
+        "upstream_dispatch_count": 0,
+        "new_reservation_count": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 0,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 0
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL06"
+      ]
+    },
+    {
+      "id": "BILL-025",
+      "title": "成员无限限额仍受企业钱包和企业月预算约束",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": null,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": null
+            }
+          }
+        }
+      },
+      "operation": {
+        "type": "ADMIT",
+        "required_reservation_micro_cny": 100000
+      },
+      "expected": {
+        "admitted": true,
+        "upstream_dispatch_count": 1,
+        "new_reservation_count": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 900000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 900000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": null,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": null
+            }
+          }
+        },
+        "member_remaining_micro_cny": null
+      },
+      "requirement_ids": [
+        "BIL02",
+        "BIL04",
+        "BIL06"
+      ]
+    },
+    {
+      "id": "BILL-026",
+      "title": "未经费用上界认证的路由不得以硬预算上线",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        },
+        "model_route_budget_mode": "STRICT",
+        "model_route_cost_certification": "UNVERIFIED"
+      },
+      "operation": {
+        "type": "ADMIT",
+        "required_reservation_estimate_micro_cny": 1000
+      },
+      "expected": {
+        "http_status": 503,
+        "error_code": "MODEL_BILLING_NOT_CERTIFIED",
+        "upstream_dispatch_count": 0,
+        "new_reservation_count": 0,
+        "new_sales_debit_entries": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 1000000,
+            "reserved_micro_cny": 0,
+            "available_micro_cny": 1000000
+          },
+          "tenant_months": {
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 1000000
+            }
+          },
+          "member_months": {
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 0,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 500000
+            }
+          }
+        }
+      },
+      "requirement_ids": [
+        "BIL03"
+      ]
+    },
+    {
+      "id": "BILL-027",
+      "title": "历史消费补偿增加钱包但不回补任何周期额度",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 500000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 400000
+          },
+          "tenant_months": {
+            "2026-10": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 300000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 700000
+            },
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 200000,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 700000
+            }
+          },
+          "member_months": {
+            "2026-10": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 400000
+            },
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 300000
+            }
+          }
+        },
+        "actor_role": "platform_finance",
+        "original_wallet_entry_id": "debit-oct-001",
+        "original_request_budget_period": "2026-10",
+        "original_sales_charge_micro_cny": 60000,
+        "current_period": "2026-11"
+      },
+      "operation": {
+        "type": "POST_COMPENSATION",
+        "adjustment_id": "adjustment-credit-001",
+        "idempotency_key": "adjustment-credit-confirm-001",
+        "signed_amount_micro_cny": 20000,
+        "correction_of": "debit-oct-001",
+        "reason": "合成的产物质量补偿",
+        "posted_at": "2026-11-26T04:00:00Z"
+      },
+      "expected": {
+        "new_wallet_credit_entries": 1,
+        "new_sales_debit_entries": 0,
+        "new_adjustment_records": 1,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 520000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 420000
+          },
+          "tenant_months": {
+            "2026-10": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 300000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 700000
+            },
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 200000,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 700000
+            }
+          },
+          "member_months": {
+            "2026-10": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 400000
+            },
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 300000
+            }
+          }
+        },
+        "original_sales_entry_unchanged": true,
+        "tenant_current_period_counters_unchanged": true,
+        "member_current_period_counters_unchanged": true,
+        "tenant_historical_period_counters_unchanged": true,
+        "member_historical_period_counters_unchanged": true,
+        "period_budget_refunded_micro_cny": 0
+      },
+      "requirement_ids": [
+        "BIL07",
+        "BIL08"
+      ]
+    },
+    {
+      "id": "BILL-028",
+      "title": "负向调整超过可用余额时拒绝并保留全部在途预留",
+      "given": {
+        "accounting": {
+          "wallet": {
+            "posted_balance_micro_cny": 500000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 400000
+          },
+          "tenant_months": {
+            "2026-10": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 300000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 700000
+            },
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 200000,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 700000
+            }
+          },
+          "member_months": {
+            "2026-10": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 400000
+            },
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 300000
+            }
+          }
+        },
+        "actor_role": "platform_finance",
+        "wallet_credit_entry_id": "credit-topup-001"
+      },
+      "operation": {
+        "type": "POST_NEGATIVE_ADJUSTMENT",
+        "adjustment_id": "adjustment-debit-001",
+        "idempotency_key": "adjustment-debit-confirm-001",
+        "signed_amount_micro_cny": -400001,
+        "correction_of": "credit-topup-001",
+        "reason": "合成的充值更正"
+      },
+      "expected": {
+        "http_status": 402,
+        "error_code": "WALLET_INSUFFICIENT",
+        "new_wallet_credit_entries": 0,
+        "new_wallet_debit_entries": 0,
+        "new_sales_debit_entries": 0,
+        "new_adjustment_records": 0,
+        "released_reservation_micro_cny": 0,
+        "accounting_after": {
+          "wallet": {
+            "posted_balance_micro_cny": 500000,
+            "reserved_micro_cny": 100000,
+            "available_micro_cny": 400000
+          },
+          "tenant_months": {
+            "2026-10": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 300000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 700000
+            },
+            "2026-11": {
+              "limit_micro_cny": 1000000,
+              "settled_micro_cny": 200000,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 700000
+            }
+          },
+          "member_months": {
+            "2026-10": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 0,
+              "remaining_micro_cny": 400000
+            },
+            "2026-11": {
+              "limit_micro_cny": 500000,
+              "settled_micro_cny": 100000,
+              "reserved_micro_cny": 100000,
+              "remaining_micro_cny": 300000
+            }
+          }
+        },
+        "audit_rejection_record_created": true
+      },
+      "requirement_ids": [
+        "BIL07",
+        "BIL08"
+      ]
+    }
+  ],
+  "requirement_mapping": "requirement_ids映射主PRD的正式需求编号；包含BIL01-BIL08、IAM04、NFR06、API01的适用项。"
+}

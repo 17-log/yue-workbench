@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:yue:skill-distribution-manifest:v1",
+  "title": "YUE 企业技能分发清单版本 1",
+  "description": "本项目的自定义分发协议，不是 Codex 或 Agent Skills 官方 manifest。清单在 ZIP 归档之外，签名也在清单之外。JSON Schema 只校验结构；不能代替包摘要、签名、权限、批准状态、系统兼容性与解压安全检查。",
+  "$comment": "发布服务对本清单按 RFC 8785 JCS 生成的 UTF-8 字节做 Ed25519 分离签名。签名封装格式在 $defs.signatureEnvelope，不得把 signature 或 manifest_sha256 加入本清单。示例文件 example_only=true 且使用全零 SHA-256，必须拒绝安装。生产发布流程还必须拒绝全零摘要。默认容量策略为归档 50,000,000 字节、解压 200,000,000 字节、2,000 个文件；由服务端受信策略执行，可调整但不由包内字段覆盖。运行时必须检查 files 的 path 规范化后唯一、无大小写冲突，files 大小总和等于 unpacked_size_bytes，实际归档只包含普通文件与目录且无符号链接/硬链接/重解析点/特殊文件，无额外未声明文件，entrypoint 与 SKILL.md name/slug 一致。dependencies 仅是批准 catalog 引用，必须在服务器校验租户可用性、固定版本与撤回状态。host_targets 的 version_range 只允许准确 SemVer 或有上下界的 >=X <Y / >=X <=Y；上下界顺序、版本匹配与认证结论由版本解析器及兼容目录判断。permissions 只是审核和告知声明，实际权限由宿主沙箱、网关和业务 API 实施。发布时还须校验所有 UUID 对象真实存在且属于正确租户，created_at 不超出允许时钟误差。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "skill_id",
+    "version",
+    "slug",
+    "display_name",
+    "summary",
+    "package_format",
+    "entrypoint",
+    "host_targets",
+    "permissions",
+    "dependencies",
+    "archive_sha256",
+    "archive_size_bytes",
+    "unpacked_size_bytes",
+    "files",
+    "smoke_test_id",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "tenant_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "技能所属企业。由服务端授权上下文核对，不能信任上传者自报。"
+    },
+    "skill_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "企业内技能稳定身份。与 version 共同定位不可变版本。"
+    },
+    "version": {
+      "$ref": "#/$defs/semver"
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$(?![\\s\\S])",
+      "description": "安全 ASCII 小写执行名，不含连续连字符，须与解压目录名及 SKILL.md 的 name 完全相同。"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "package_format": {
+      "type": "string",
+      "const": "skill-dir-v1",
+      "description": "V1 只支持单技能目录包；插件包需要后续协议或适配扩展。"
+    },
+    "entrypoint": {
+      "type": "string",
+      "const": "SKILL.md",
+      "description": "相对于技能包根目录的主指令文件。此协议不创建或安装真实技能。"
+    },
+    "host_targets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/hostTarget"
+      },
+      "description": "只声明已认证适配器与宿主版本范围，不因此获得额外安装权限。"
+    },
+    "permissions": {
+      "$ref": "#/$defs/permissions"
+    },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/dependency"
+      },
+      "description": "批准的依赖目录引用，版本必须固定。不得放入 URL、安装命令、令牌或脚本正文。"
+    },
+    "archive_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "ZIP 原始字节的 SHA-256；清单及分离签名不包含在 ZIP 内。"
+    },
+    "archive_size_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "实际 ZIP 长度。还须满足当前服务器发布策略，默认不超过 50,000,000 字节。"
+    },
+    "unpacked_size_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "所有普通文件声明长度之和，默认不超过 200,000,000 字节；运行时必须核验求和及解压流实际字节数。"
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/fileEntry"
+      },
+      "contains": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "const": "SKILL.md"
+          }
+        }
+      },
+      "minContains": 1,
+      "maxContains": 1,
+      "description": "完整普通文件清单；目录不单独列出。默认最多 2,000 文件，由服务器策略校验。JSON Schema 的 uniqueItems 不能保证 path 唯一，必须再做规范化后的路径去重。"
+    },
+    "smoke_test_id": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "批准业务样例测试的目录引用。null 表示无自动样例，不得据此标记 smoke_verified。"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,6})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$(?![\\s\\S])",
+      "description": "带时区的 RFC 3339 创建时间；推荐 UTC。V1 限制秒为 00–59，小数最多 6 位，真实日历日期仍须由启用 format 断言的解析器验证。"
+    },
+    "example_only": {
+      "type": "boolean",
+      "default": false,
+      "description": "文档样例可设 true，部署器和发布服务必须拒绝安装/发布此类清单。生产清单省略或设 false。"
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\\s\\S])"
+    },
+    "semver": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 128,
+      "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$(?![\\s\\S])"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$(?![\\s\\S])",
+      "description": "64 位小写十六进制。全零值仅为文档占位，发布与安装必须额外拒绝。"
+    },
+    "catalogId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "hostTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adapter_id",
+        "version_range"
+      ],
+      "properties": {
+        "adapter_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$(?![\\s\\S])"
+        },
+        "version_range": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 260,
+          "pattern": "^(?:(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?|>=(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)? <(?:=)?(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)$(?![\\s\\S])",
+          "description": "被适配宿主的版本范围。协议 V1 接受准确 SemVer 或有界 >=X <Y / >=X <=Y，拒绝 latest、*、^ 与 ~。版本范围不是认证证明，必须查询受信兼容目录。"
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file_read",
+        "file_write",
+        "network_domains",
+        "connectors"
+      ],
+      "properties": {
+        "file_read": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "selected_files",
+              "workspace"
+            ]
+          }
+        },
+        "file_write": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "workspace"
+            ]
+          }
+        },
+        "network_domains": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "format": "hostname",
+            "maxLength": 253,
+            "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$(?![\\s\\S])"
+          },
+          "description": "小写完整域名，无协议、端口、路径或通配符。并不表示操作系统会自动隔离其他网络访问。"
+        },
+        "connectors": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/connectorPermission"
+          }
+        }
+      }
+    },
+    "connectorPermission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog_id",
+        "actions"
+      ],
+      "properties": {
+        "catalog_id": {
+          "$ref": "#/$defs/catalogId",
+          "description": "必须匹配 dependencies 中 kind=connector 的 catalog_id。"
+        },
+        "actions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ]
+          }
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog_id",
+        "kind",
+        "version"
+      ],
+      "properties": {
+        "catalog_id": {
+          "$ref": "#/$defs/catalogId"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "runtime",
+            "connector"
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "目录内已批准制品的准确版本，不允许版本范围。"
+        }
+      }
+    },
+    "fileEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "type",
+        "size_bytes",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^(?!\\.{1,2}(?:/|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|/|$))(?![^/]*[ .](?:/|$))[^\\\\/:*?\"<>|\\x00-\\x1f]+(?:/(?!\\.{1,2}(?:/|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|/|$))(?![^/]*[ .](?:/|$))[^\\\\/:*?\"<>|\\x00-\\x1f]+)*$(?![\\s\\S])",
+          "description": "UTF-8 相对路径，分隔符只允许 /。拒绝 ..、绝对路径、反斜杠、Windows 保留名称和尾随点/空格；实际目标路径、Unicode 规范化、重解析点和大小写冲突须再次检查。"
+        },
+        "type": {
+          "type": "string",
+          "const": "file",
+          "description": "只接受普通文件；符号链接、硬链接、设备文件等即使伪装成 file 也须按归档真实元数据拒绝。"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "signatureEnvelope": {
+      "$comment": "这是独立 JSON 文档的封装 schema，不是主清单属性。可用 #/$defs/signatureEnvelope 独立验证。manifest_sha256 计算自 JCS 规范化清单字节，Ed25519 签名覆盖相同字节；signed_at 仅辅助记录，不代替可信时间戳或撤回查询。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "algorithm",
+        "key_id",
+        "manifest_sha256",
+        "signature_base64",
+        "signed_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "algorithm": {
+          "type": "string",
+          "const": "Ed25519"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._-]+$(?![\\s\\S])"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "signature_base64": {
+          "type": "string",
+          "minLength": 88,
+          "maxLength": 88,
+          "pattern": "^[A-Za-z0-9+/]{86}==$(?![\\s\\S])"
+        },
+        "signed_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,6})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$(?![\\s\\S])"
+        }
+      }
+    }
+  }
+}

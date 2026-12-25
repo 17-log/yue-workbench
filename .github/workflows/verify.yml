@@ -1,0 +1,218 @@
+name: Verify Workbench
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go vet ./...
+      - run: go run ./cmd/yue-agent -version
+
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: python3 -m unittest discover -s tests -v
+      - name: Verify simulated Docker build context compiles server and CLI
+        run: |
+          python3 - <<'PY'
+          import fnmatch
+          import os
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import tempfile
+
+          repo = Path.cwd()
+          rules = []
+          for raw in (repo / ".dockerignore").read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  continue
+              neg = line.startswith("!")
+              pat = (line[1:] if neg else line).strip().lstrip("./").rstrip("/")
+              if pat:
+                  rules.append((neg, pat))
+
+          def is_ignored(rel_posix: str) -> bool:
+              parts = rel_posix.split("/")
+              prefixes = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+              ignored = False
+              for neg, pat in rules:
+                  if any(fnmatch.fnmatchcase(p, pat) for p in prefixes):
+                      ignored = not neg
+              return ignored
+
+          copies = []
+          in_builder = False
+          for raw in (repo / "Dockerfile").read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if line.upper().startswith("FROM "):
+                  in_builder = " AS builder" in line
+                  continue
+              if not in_builder or not line.upper().startswith("COPY "):
+                  continue
+              tokens = [t for t in line.split()[1:] if not t.startswith("--")]
+              if len(tokens) >= 2:
+                  copies.append((tokens[:-1], tokens[-1]))
+          if not copies:
+              raise SystemExit("No builder COPY instructions found in Dockerfile")
+
+          with tempfile.TemporaryDirectory(prefix="yue-docker-ctx-") as tmp:
+              ctx = Path(tmp) / "src"
+              out = Path(tmp) / "out"
+              ctx.mkdir()
+              out.mkdir()
+              for srcs, dst in copies:
+                  dst_rel = dst.lstrip("./").rstrip("/")
+                  for src in srcs:
+                      src_path = repo / src
+                      if not src_path.exists():
+                          raise SystemExit(f"Missing Dockerfile COPY source: {src}")
+                      if src_path.is_file():
+                          rel = src_path.relative_to(repo).as_posix()
+                          if not is_ignored(rel):
+                              target = ctx / dst_rel / src_path.name if dst.endswith("/") or dst in (".", "./") else ctx / dst_rel
+                              target.parent.mkdir(parents=True, exist_ok=True)
+                              shutil.copy2(src_path, target)
+                      else:
+                          for item in sorted(src_path.rglob("*")):
+                              if not item.is_file():
+                                  continue
+                              rel = item.relative_to(repo).as_posix()
+                              if is_ignored(rel):
+                                  continue
+                              sub = item.relative_to(src_path)
+                              target = (ctx / dst_rel / sub) if dst_rel else (ctx / sub)
+                              target.parent.mkdir(parents=True, exist_ok=True)
+                              shutil.copy2(item, target)
+              assert (ctx / "docs/embed.go").is_file(), "docs/embed.go missing from Docker context"
+              assert (ctx / "docs/cli-guide.md").is_file(), "docs/cli-guide.md missing from Docker context"
+              assert not (ctx / "docs/customization.md").exists(), "non-embedded docs should stay excluded"
+              env = dict(os.environ, CGO_ENABLED="0")
+              for args in (
+                  ["go", "build", "-trimpath", "-buildvcs=false", "-o", str(out / "yue-server"), "./cmd/yue-server"],
+                  ["go", "build", "-trimpath", "-buildvcs=false", "-tags", "enterprise", "-o", str(out / "yue-server-ent"), "./cmd/yue-server"],
+                  ["go", "build", "-trimpath", "-buildvcs=false", "-o", str(out / "yue"), "./cmd/yue"],
+              ):
+                  subprocess.run(args, cwd=ctx, env=env, check=True)
+          print("Simulated Docker build context compiled yue-server (community + enterprise) and yue cleanly.")
+          PY
+      - run: ./packaging/build.sh
+      - run: sha256sum -c SHA256SUMS.txt
+        working-directory: dist
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: yue-workbench-candidate
+          path: dist/
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: yue_test
+          POSTGRES_PASSWORD: local_test_only
+          POSTGRES_DB: yue_test
+        ports: [5432/tcp]
+        options: --health-cmd "pg_isready -U yue_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - run: go test -race ./internal/management
+        env:
+          YUE_TEST_POSTGRES_URL: postgres://yue_test:local_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/yue_test?sslmode=disable
+
+  macos-native:
+    if: github.event_name == 'workflow_dispatch'
+    needs: packages
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            app: Apple-Silicon
+            runtime: darwin-arm64
+          - runner: macos-15-intel
+            arch: amd64
+            app: Intel
+            runtime: darwin-x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: yue-workbench-candidate
+          path: dist
+      - name: Run native deployment and Keychain smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+          chmod +x "dist/yue-server-macos-${{ matrix.arch }}"
+          preview_keychain="$RUNNER_TEMP/yue-preview.keychain-db"
+          preview_password="$(openssl rand -hex 24)"
+          security create-keychain -p "$preview_password" "$preview_keychain"
+          trap 'security delete-keychain "$preview_keychain"' EXIT
+          security default-keychain -d user -s "$preview_keychain"
+          security unlock-keychain -p "$preview_password" "$preview_keychain"
+          runtime="$RUNNER_TEMP/codex-${{ matrix.runtime }}.tgz"
+          curl --fail --show-error --location --output "$runtime" "https://registry.npmjs.org/@openai/codex/-/codex-0.172.0-${{ matrix.runtime }}.tgz"
+          python3 -u tests/native_preview.py --support --network-preflight-fixture --deployment-funnel-fixture --desktop-profile-fixture --document-sample-fixture \
+            --release-runtime "$runtime" \
+            --server "dist/yue-server-macos-${{ matrix.arch }}" \
+            --app-zip "dist/YUE-Workbench-macOS-${{ matrix.app }}.zip" \
+            --state-parent "$RUNNER_TEMP"
+
+  windows-native:
+    if: github.event_name == 'workflow_dispatch'
+    needs: packages
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: yue-workbench-candidate
+          path: dist
+      - name: Check installer and run native smoke
+        shell: pwsh
+        run: |
+          foreach ($entry in Get-Content -LiteralPath dist/SHA256SUMS.txt) {
+            $expected, $name = $entry -split '  ', 2
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path dist $name)).Hash
+            if ($actual -ne $expected) { throw "Digest mismatch for $name" }
+          }
+          $runtime = Join-Path $env:RUNNER_TEMP 'codex-win32-x64.tgz'
+          curl.exe --fail --show-error --location --output $runtime https://registry.npmjs.org/@openai/codex/-/codex-0.172.0-win32-x64.tgz
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 -u tests/native_preview.py --support --network-preflight-fixture --deployment-funnel-fixture --desktop-profile-fixture --document-sample-fixture --rebind-fixture --config-recovery-fixture --release-runtime $runtime `
+            --server dist/yue-server-windows-x64.exe `
+            --setup dist/YUE-Workbench-Windows-x64-Setup.exe `
+            --state-parent $env:RUNNER_TEMP
+          exit $LASTEXITCODE

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN" data-view-mode="simple">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>YUE 本地助手 · AI 客户端一键配置与技能中心</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/gui.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/mark.svg" alt="YUE" class="brand-mark">
+      <div class="brand-text">
+        <span id="hdrBrandTitle">YUE 本地助手</span>
+      </div>
+    </div>
+    <div id="hdrRight" class="hdr-meta"></div>
+  </header>
+
+  <main id="app" tabindex="-1">
+    <section class="card">
+      <p class="muted">YUE…</p>
+    </section>
+  </main>
+
+  <div id="modalBackdrop" class="modal-backdrop" data-action="close-modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <h3 id="modalTitle">预览</h3>
+        <button type="button" class="btn sm" data-action="close-modal" id="modalCloseBtn">关闭</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalFoot" class="modal-foot"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script defer src="/gui.js"></script>
+</body>
+</html>

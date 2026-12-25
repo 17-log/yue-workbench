@@ -1,0 +1,126 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-yue}
+      POSTGRES_USER: ${POSTGRES_USER:-yue}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-}"
+    # A bare compose up needs a stable random password, even without .env.
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -z "$$POSTGRES_PASSWORD" ]; then
+          if [ ! -s /db-auth/pgpass ]; then
+            password=$$(head -c 32 /dev/urandom | base64)
+            test -n "$$password"
+            (umask 077 && printf 'postgres:5432:*:*:%s\n' "$$password" > /db-auth/pgpass.tmp)
+            chown 10001 /db-auth/pgpass.tmp
+            mv /db-auth/pgpass.tmp /db-auth/pgpass
+          fi
+          export POSTGRES_PASSWORD=$$(cut -d: -f5 /db-auth/pgpass)
+        fi
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - yue_db_auth:/db-auth
+      - yue_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-yue} -d ${POSTGRES_DB:-yue}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  yue-server:
+    build:
+      context: .
+      args:
+        EDITION: ${YUE_EDITION:-community}
+        VERSION: ${YUE_VERSION:-1.0.6}
+    image: yue-workbench:${YUE_EDITION:-community}
+    restart: unless-stopped
+    stop_grace_period: 35s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${YUE_BIND_HOST:-127.0.0.1}:${YUE_PORT:-8780}:8780"
+    environment:
+      YUE_PUBLIC_URL: "${YUE_PUBLIC_URL:-http://127.0.0.1:8780}"
+      YUE_GATEWAY_URL: "${YUE_GATEWAY_URL:-}"
+      YUE_SHUTDOWN_TIMEOUT: "${YUE_SHUTDOWN_TIMEOUT:-30s}"
+      YUE_TRUSTED_PROXIES: "${YUE_TRUSTED_PROXIES:-}"
+      YUE_METRICS_TOKEN: "${YUE_METRICS_TOKEN:-}"
+      YUE_LOG_RETENTION_DAYS: "${YUE_LOG_RETENTION_DAYS:-180}"
+      YUE_EDITION: "${YUE_EDITION:-community}"
+      YUE_BRAND_NAME: "${YUE_BRAND_NAME:-YUE AI Workbench}"
+      YUE_BILLING_MODE: "${YUE_BILLING_MODE:-metering_only}"
+      YUE_CURRENCY: "${YUE_CURRENCY:-CNY}"
+      YUE_FX_CNY_PER_USD: "${YUE_FX_CNY_PER_USD:-7.25}"
+      YUE_HIDE_WHOLESALE_COST: "${YUE_HIDE_WHOLESALE_COST:-false}"
+      YUE_CLI_RELEASE_DIR: "${YUE_CLI_RELEASE_DIR:-/opt/yue/cli-release}"
+      # Starter skills: none | en | zh (default) | bilingual
+      YUE_SEED_SKILLS: "${YUE_SEED_SKILLS:-zh}"
+      # Keep false when exposed directly; set true ONLY behind a trusted HTTPS reverse proxy (e.g. --profile https).
+      YUE_TRUST_PROXY: "${YUE_TRUST_PROXY:-false}"
+      YUE_AUTO_INIT: "true"
+      YUE_ALLOW_LAN_HTTP: "${YUE_ALLOW_LAN_HTTP:-false}"
+      YUE_DATABASE_URL: "postgresql://${POSTGRES_USER:-yue}@postgres:5432/${POSTGRES_DB:-yue}?sslmode=disable"
+      PGPASSWORD: "${POSTGRES_PASSWORD:-}"
+      PGPASSFILE: /db-auth/pgpass
+      YUE_TENANT_NAME: "${YUE_TENANT_NAME:-YUE AI Workbench}"
+      YUE_ADMIN_NAME: "${YUE_ADMIN_NAME:-Admin}"
+      YUE_BOOTSTRAP_CODE: "${YUE_BOOTSTRAP_CODE:-}"
+      YUE_INITIAL_CREDIT_CNY: "${YUE_INITIAL_CREDIT_CNY:-100000}"
+      YUE_CHANNEL_SECRET_KEY: "${YUE_CHANNEL_SECRET_KEY:-}"
+      # Optional: declarative JSON/YAML model channels file mounted into the container
+      YUE_CHANNELS_FILE: "${YUE_CHANNELS_FILE:-}"
+      # Optional: static certified primary model (Enterprise or fixed-route setups)
+      YUE_MODEL: "${YUE_MODEL:-}"
+      YUE_UPSTREAM_RESPONSES: "${YUE_UPSTREAM_RESPONSES:-}"
+      YUE_UPSTREAM_KEY: "${YUE_UPSTREAM_KEY:-}"
+      YUE_PRICE_VERSION: "${YUE_PRICE_VERSION:-}"
+      YUE_INPUT_PRICE: "${YUE_INPUT_PRICE:-}"
+      YUE_CACHED_PRICE: "${YUE_CACHED_PRICE:-}"
+      YUE_OUTPUT_PRICE: "${YUE_OUTPUT_PRICE:-}"
+      YUE_CERTIFIED_INPUT_LIMIT: "${YUE_CERTIFIED_INPUT_LIMIT:-}"
+      YUE_CERTIFIED_OUTPUT_LIMIT: "${YUE_CERTIFIED_OUTPUT_LIMIT:-}"
+      # Optional: Enterprise OIDC & SMTP
+      YUE_OIDC_ISSUER: "${YUE_OIDC_ISSUER:-}"
+      YUE_OIDC_CLIENT_ID: "${YUE_OIDC_CLIENT_ID:-}"
+      YUE_OIDC_CLIENT_SECRET: "${YUE_OIDC_CLIENT_SECRET:-}"
+      YUE_ADMIN_EMAIL: "${YUE_ADMIN_EMAIL:-}"
+      YUE_SMTP_HOST: "${YUE_SMTP_HOST:-}"
+      YUE_SMTP_FROM: "${YUE_SMTP_FROM:-}"
+      YUE_SMTP_PORT: "${YUE_SMTP_PORT:-587}"
+      YUE_SMTP_TLS_MODE: "${YUE_SMTP_TLS_MODE:-starttls}"
+      YUE_SMTP_USER: "${YUE_SMTP_USER:-}"
+      YUE_SMTP_PASSWORD: "${YUE_SMTP_PASSWORD:-}"
+    volumes:
+      - yue_db_auth:/db-auth:ro
+      - yue_data:/data
+      - ${YUE_DOWNLOADS_VOLUME:-yue_downloads}:/dist
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - yue-server
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      YUE_DOMAIN: "${YUE_DOMAIN:-ai.example.com}"
+    volumes:
+      - ./deploy/Caddyfile.example:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  yue_pgdata:
+  yue_db_auth:
+  yue_data:
+  yue_downloads:
+  caddy_data:
+  caddy_config:

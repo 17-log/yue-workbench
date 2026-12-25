@@ -1,0 +1,28 @@
+# OS / filesystem noise
+*:Zone.Identifier
+.DS_Store
+Thumbs.db
+
+# Local secrets & runtime state
+.env
+.env.local
+.env.*.local
+/.yue-data/
+/.yue-selfhosted/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.key
+*.pem
+*.crt
+
+# Build, test & tool artifacts
+/dist/
+/test-results/
+/node_modules/
+/.ruff_cache/
+__pycache__/
+tests/__pycache__/
+*.pyc

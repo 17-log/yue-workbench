@@ -1,0 +1,17 @@
+.git
+.github
+.env
+.env.*
+.yue-data
+.yue-selfhosted
+.ruff_cache
+test-results
+tests
+dist
+docs/*
+!docs/embed.go
+!docs/cli-guide.md
+*.docx
+*.zip
+*.db
+*.sqlite*

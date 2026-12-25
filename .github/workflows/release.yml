@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "Edition to build (community or enterprise)"
+        default: "community"
+        type: choice
+        options:
+          - community
+          - enterprise
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build-artifacts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Run unit tests & vet
+        run: |
+          go vet ./...
+          go test ./internal/edition/... ./protocol/... ./cmd/...
+          go test -tags enterprise ./internal/edition/...
+      - name: Build Community Edition cross-platform packages
+        run: |
+          ./packaging/build.sh --edition community --output-dir dist-community
+          (cd dist-community && sha256sum -c SHA256SUMS.txt)
+      - name: Build Linux arm64 server binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -o dist-community/yue-server-linux-arm64 ./cmd/yue-server
+          (cd dist-community && sha256sum -- * | grep -v 'SHA256SUMS.txt' > SHA256SUMS.txt)
+      - name: Build Enterprise server binaries (linux/amd64 & linux/arm64)
+        run: |
+          mkdir -p dist-enterprise
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -tags enterprise -o dist-enterprise/yue-server-enterprise-linux-amd64 ./cmd/yue-server
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -tags enterprise -o dist-enterprise/yue-server-enterprise-linux-arm64 ./cmd/yue-server
+          (cd dist-enterprise && sha256sum -- * > SHA256SUMS-enterprise.txt)
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: release-dist
+          path: |
+            dist-community/
+            dist-enterprise/
+
+  publish-github-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: release-dist
+          path: release-dist
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          gh release create "$TAG" \
+            release-dist/dist-community/* \
+            release-dist/dist-enterprise/* \
+            --title "YUE AI Workbench $TAG" \
+            --generate-notes
+
+  docker-publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-artifacts
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [community, enterprise]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute image tags
+        id: meta
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          VER="${TAG#v}"
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          if [ "${{ matrix.edition }}" = "community" ]; then
+            echo "tags=ghcr.io/${REPO_LOWER}:${TAG},ghcr.io/${REPO_LOWER}:${TAG}-community,ghcr.io/${REPO_LOWER}:latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "tags=ghcr.io/${REPO_LOWER}:${TAG}-enterprise,ghcr.io/${REPO_LOWER}:enterprise" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            EDITION=${{ matrix.edition }}
+            VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

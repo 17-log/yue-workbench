@@ -1,0 +1,6 @@
+{$YUE_DOMAIN} {
+    encode gzip zstd
+    reverse_proxy yue-server:8780 {
+        flush_interval -1
+    }
+}
