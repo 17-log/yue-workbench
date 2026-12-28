@@ -176,6 +176,9 @@ func (a *Agent) userHomeDir() (string, error) {
 	if strings.TrimSpace(a.HomeDir) != "" {
 		return filepath.Clean(a.HomeDir), nil
 	}
+	if override := strings.TrimSpace(os.Getenv("YUE_HOME_DIR")); override != "" && filepath.IsAbs(override) {
+		return filepath.Clean(override), nil
+	}
 	return os.UserHomeDir()
 }
 func (a *Agent) alias() string {
