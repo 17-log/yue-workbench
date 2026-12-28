@@ -293,7 +293,11 @@ func (a *Agent) restoreClientSkills(ctx context.Context, home, id string, rec *s
 			result.Skills++
 		}
 		for _, backup := range []string{sd.BackupDir, dir + ".yue.bak"} {
-			if backup == "" || linkedPath(home, backup) {
+			root := a.Dir
+			if backup == dir+".yue.bak" {
+				root = home
+			}
+			if backup == "" || linkedPath(root, backup) {
 				continue
 			}
 			if backup != dir+".yue.bak" && filepath.Dir(backup) != filepath.Join(a.Dir, "skill-backups", id) {

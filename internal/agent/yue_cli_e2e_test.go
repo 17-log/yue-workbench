@@ -166,6 +166,30 @@ func TestYueCLIE2E(t *testing.T) {
 			}
 		}
 	}
+	if runtime.GOOS == "darwin" {
+		kc := filepath.Join(tempHome, "Library", "Keychains", "yue-e2e.keychain-db")
+		if err := os.MkdirAll(filepath.Dir(kc), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, secArgs := range [][]string{
+			{"create-keychain", "-p", "test-pass", kc},
+			{"set-keychain-settings", kc},
+			{"list-keychains", "-d", "user", "-s", kc},
+			{"default-keychain", "-d", "user", "-s", kc},
+			{"unlock-keychain", "-p", "test-pass", kc},
+		} {
+			cmd := exec.Command("/usr/bin/security", secArgs...)
+			cmd.Env = baseEnv
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("security %v failed: %v\n%s", secArgs, err, string(out))
+			}
+		}
+		t.Cleanup(func() {
+			cmd := exec.Command("/usr/bin/security", "delete-keychain", kc)
+			cmd.Env = baseEnv
+			_ = cmd.Run()
+		})
+	}
 
 	runYue := func(wantExit int, args ...string) (string, string) {
 		t.Helper()
