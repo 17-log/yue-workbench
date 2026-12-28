@@ -58,10 +58,17 @@ func makeTestZip(t *testing.T, entries []zipTestEntry) []byte {
 func newDirectTestAgent(t *testing.T) (*Agent, string) {
 	t.Helper()
 	home := t.TempDir()
+	appData := filepath.Join(home, "AppData", "Roaming")
+	localAppData := filepath.Join(home, "AppData", "Local")
+	for _, d := range []string{appData, localAppData} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
-	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	t.Setenv("APPDATA", appData)
+	t.Setenv("LOCALAPPDATA", localAppData)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
 	stateDir := filepath.Join(home, "state")
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {

@@ -101,7 +101,9 @@ func writableDirectory(dir string) error {
 	return windows.CloseHandle(handle)
 }
 
-func configDir() (string, error) { return windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0) }
+func configDir() (string, error) {
+	return windows.KnownFolderPath(windows.FOLDERID_LocalAppData, windows.KF_FLAG_DONT_VERIFY)
+}
 
 func socketTimedOut(err error) bool { return errors.Is(err, windows.WSAETIMEDOUT) }
 

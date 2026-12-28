@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -214,7 +215,11 @@ func (a *Agent) installCLIRelease(ctx context.Context, exe string, rel cliReleas
 		return err
 	}
 	defer resp.Body.Close()
-	tmp, err := os.CreateTemp(filepath.Dir(exe), ".yue-update-*.tmp")
+	pattern := ".yue-update-*.tmp"
+	if runtime.GOOS == "windows" {
+		pattern = ".yue-update-*.exe"
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(exe), pattern)
 	if err != nil {
 		return err
 	}

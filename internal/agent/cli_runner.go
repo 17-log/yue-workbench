@@ -309,6 +309,11 @@ func (c *cliRunner) run(ctx context.Context, args []string) error {
 		c.usage()
 		return nil
 	}
+	if command == "version" {
+		c.result = cliObject{"ok": true, "version": clientVersion()}
+		fmt.Fprintln(c.human, "YUE Workbench", clientVersion())
+		return nil
+	}
 	if command == "gui" || command == "open-uri" {
 		raw := command
 		if command == "gui" {

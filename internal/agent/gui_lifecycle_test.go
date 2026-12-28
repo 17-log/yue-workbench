@@ -21,10 +21,17 @@ import (
 func TestReadOnlyWhileAgentBusy(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
+	appData := filepath.Join(home, "AppData", "Roaming")
+	localAppData := filepath.Join(home, "AppData", "Local")
+	for _, d := range []string{appData, localAppData} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
-	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	t.Setenv("APPDATA", appData)
+	t.Setenv("LOCALAPPDATA", localAppData)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	dir := filepath.Join(home, "state")
 	first, err := OpenReadOnly(dir, io.Discard)
@@ -228,10 +235,17 @@ func TestInstallURIWithoutRunningGUI(t *testing.T) {
 func TestLiveGUISingleInstanceAndShutdown(t *testing.T) {
 	t.Setenv(bridgePortEnvVar, "0")
 	home := t.TempDir()
+	appData := filepath.Join(home, "AppData", "Roaming")
+	localAppData := filepath.Join(home, "AppData", "Local")
+	for _, d := range []string{appData, localAppData} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
-	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	t.Setenv("APPDATA", appData)
+	t.Setenv("LOCALAPPDATA", localAppData)
 	dir := filepath.Join(home, "state")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

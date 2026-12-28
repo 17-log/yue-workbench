@@ -131,14 +131,18 @@ func TestYueCLIE2E(t *testing.T) {
 	writeTestFile(t, filepath.Join(tempHome, ".dws", "auth.json"), []byte(`{"token":"local-dws"}`))
 
 	tempTmp := filepath.Join(tempHome, "tmp")
-	if err := os.MkdirAll(tempTmp, 0o700); err != nil {
-		t.Fatal(err)
+	tempAppData := filepath.Join(tempHome, "AppData", "Roaming")
+	tempLocalAppData := filepath.Join(tempHome, "AppData", "Local")
+	for _, d := range []string{tempTmp, tempAppData, tempLocalAppData} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	baseEnv := []string{
 		"HOME=" + tempHome,
 		"USERPROFILE=" + tempHome,
-		"APPDATA=" + filepath.Join(tempHome, "AppData", "Roaming"),
-		"LOCALAPPDATA=" + filepath.Join(tempHome, "AppData", "Local"),
+		"APPDATA=" + tempAppData,
+		"LOCALAPPDATA=" + tempLocalAppData,
 		"TEMP=" + tempTmp,
 		"TMP=" + tempTmp,
 		"XDG_CONFIG_HOME=" + filepath.Join(tempHome, ".config"),
