@@ -20,6 +20,16 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version-file: go.mod
+      - name: Unlock temporary macOS keychain for subprocess CLI tests
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ci_keychain="$RUNNER_TEMP/yue-ci.keychain-db"
+          ci_password="$(openssl rand -hex 24)"
+          security create-keychain -p "$ci_password" "$ci_keychain"
+          security default-keychain -d user -s "$ci_keychain"
+          security unlock-keychain -p "$ci_password" "$ci_keychain"
       - run: go test ./...
       - run: go vet ./...
       - run: go run ./cmd/yue-agent -version
