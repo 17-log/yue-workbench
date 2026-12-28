@@ -35,6 +35,9 @@ jobs:
           security add-generic-password -U -s "yue-ci-probe" -a "probe" -w "ok"
           test "$(security find-generic-password -s "yue-ci-probe" -wa "probe")" = "ok"
           security delete-generic-password -s "yue-ci-probe" -a "probe"
+          printf 'add-generic-password -U -s "yue-ci-probe2" -a "probe2" -w "ok2"\n' | security -i
+          test "$(security find-generic-password -s "yue-ci-probe2" -wa "probe2")" = "ok2"
+          security delete-generic-password -s "yue-ci-probe2" -a "probe2"
       - run: go test ./...
       - run: go vet ./...
       - run: go run ./cmd/yue-agent -version

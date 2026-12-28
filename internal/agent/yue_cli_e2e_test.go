@@ -168,6 +168,21 @@ func TestYueCLIE2E(t *testing.T) {
 		}
 	}
 	if runtime.GOOS == "darwin" {
+		if realHome, err := os.UserHomeDir(); err == nil && realHome != "" {
+			if err := os.MkdirAll(filepath.Join(tempHome, "Library", "Preferences"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for _, rel := range []string{
+				filepath.Join("Library", "Keychains"),
+				filepath.Join("Library", "Preferences", "com.apple.security.plist"),
+			} {
+				src := filepath.Join(realHome, rel)
+				dst := filepath.Join(tempHome, rel)
+				if _, err := os.Stat(src); err == nil && os.Symlink(src, dst) == nil {
+					t.Cleanup(func() { _ = os.Remove(dst) })
+				}
+			}
+		}
 		for _, k := range []string{"USER", "LOGNAME", "TMPDIR", "SECURITYSESSIONID", "XPC_FLAGS", "XPC_SERVICE_NAME"} {
 			if v := os.Getenv(k); v != "" {
 				baseEnv = append(baseEnv, k+"="+v)
