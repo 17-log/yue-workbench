@@ -1,0 +1,6 @@
+interface:
+  display_name: 表格对账分析
+  short_description: 交叉核对多份 CSV/Excel/Markdown 表格，定位缺失键、重复记录、金额/数量差异与异常值，输出可审计差异台账。
+  default_prompt: 用「表格对账分析」核对工作区中的两份业务表格，按主键排查漏单、重复记录、金额或数量差异及异常值，输出可复核的差异明细表和排查清单。
+policy:
+  allow_implicit_invocation: true

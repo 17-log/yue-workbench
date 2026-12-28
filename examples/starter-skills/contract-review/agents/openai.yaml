@@ -1,0 +1,6 @@
+interface:
+  display_name: 合同风险初审
+  short_description: 按付款开票、交付验收与 SLA、知识产权、违约责任上限、续约退出五大维度输出分级风险初审清单。
+  default_prompt: 用「合同风险初审」以甲方（采购方）视角初审工作区中的合同文本，按高风险红线、建议修订条款、缺失条款分级列出并保留非正式法律意见免责声明。
+policy:
+  allow_implicit_invocation: true

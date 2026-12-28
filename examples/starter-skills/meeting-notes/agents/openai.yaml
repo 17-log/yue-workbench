@@ -1,0 +1,6 @@
+interface:
+  display_name: 会议纪要助手
+  short_description: 从会议速记或转写稿提取核心结论、行动项台账（负责人/截止日期/状态）与待跟进问题。
+  default_prompt: 用「会议纪要助手」读取工作区里的会议速记，提炼核心结论、行动项台账与待跟进问题，缺失的负责人或日期标注为待确认。
+policy:
+  allow_implicit_invocation: true

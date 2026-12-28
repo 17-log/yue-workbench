@@ -9,7 +9,8 @@ usage() {
 YUE AI Workbench — Self-Hosting Helper Script
 
 Usage:
-  ./deploy/self-host.sh docker   [--https]   Start via Docker Compose (PostgreSQL 16 + optional Caddy HTTPS)
+  ./deploy/self-host.sh docker   [--https] [--build]
+                                             Start via Docker Compose (pulls GHCR by default; --build compiles from source)
   ./deploy/self-host.sh native   [PORT]      Run single-binary Community Edition locally (SQLite, zero Docker)
   ./deploy/self-host.sh bundle   <PORTAL_URL> <TENANT_NAME> [OUT_DIR]
                                              Generate offline signature-preserving distribution ZIPs
@@ -67,6 +68,23 @@ shift || true
 
 case "$mode" in
   docker)
+    use_https=false
+    use_build=false
+    for arg in "$@"; do
+      case "$arg" in
+        --https)
+          if "$use_https"; then usage >&2; exit 2; fi
+          use_https=true
+          ;;
+        --build)
+          if "$use_build"; then usage >&2; exit 2; fi
+          use_build=true
+          ;;
+        *)
+          usage >&2; exit 2
+          ;;
+      esac
+    done
     if [[ ! -f "$repo/.env" ]]; then
       cp "$repo/deploy/.env.self-hosted.example" "$repo/.env"
       chmod 600 "$repo/.env"
@@ -84,7 +102,13 @@ case "$mode" in
         set_env_kv "$repo/.env" "YUE_DOWNLOADS_VOLUME" "./dist"
       fi
     fi
-    if [[ "${1:-}" == "--https" ]]; then
+    compose_files=()
+    up_args=(-d)
+    if "$use_build"; then
+      compose_files=(-f docker-compose.yml -f docker-compose.build.yml)
+      up_args=(-d --build)
+    fi
+    if "$use_https"; then
       set_env_kv "$repo/.env" "YUE_BIND_HOST" "127.0.0.1"
       set_env_kv "$repo/.env" "YUE_TRUST_PROXY" "true"
       domain="$(read_env_val "$repo/.env" "YUE_DOMAIN")"
@@ -98,9 +122,9 @@ case "$mode" in
           echo "Updated YUE_PUBLIC_URL and YUE_GATEWAY_URL in .env to https://$domain"
         fi
       fi
-      YUE_BIND_HOST=127.0.0.1 docker compose --profile https up -d --build
+      YUE_BIND_HOST=127.0.0.1 docker compose ${compose_files[@]+"${compose_files[@]}"} --profile https up "${up_args[@]}"
     else
-      docker compose up -d --build
+      docker compose ${compose_files[@]+"${compose_files[@]}"} up "${up_args[@]}"
     fi
     echo "Service started. Follow logs with: docker compose logs -f yue-server"
     ;;

@@ -248,7 +248,7 @@ func TestWave1Seams_EditionBillingSeedSSRFAndClientProvenance(t *testing.T) {
 	portalJSON(t, opsClient, h.URL, opsCSRF, "GET", "/api/v1/ops/channels/status", nil, 200, nil)
 	portalJSON(t, opsClient, h.URL, opsCSRF, "POST", "/api/v1/tenant/connectors/"+localConn.ID+"/test", map[string]any{}, 200, nil)
 
-	// 5. Verify explicit SeedSkills override on Community Edition ("zh" -> 3) and Enterprise Edition default (2).
+	// 5. Verify explicit SeedSkills override on Community Edition ("zh" -> 5) and Enterprise Edition default (2).
 	sZH, err := Open(Config{
 		PublicURL:  h.URL,
 		GatewayURL: h.URL,
@@ -268,8 +268,8 @@ func TestWave1Seams_EditionBillingSeedSSRFAndClientProvenance(t *testing.T) {
 	if err := sZH.DB.QueryRow("SELECT COUNT(*) FROM skills").Scan(&zhCount); err != nil {
 		t.Fatal(err)
 	}
-	if zhCount != 3 {
-		t.Fatalf("community SeedSkills=zh count = %d, want 3", zhCount)
+	if zhCount != 5 {
+		t.Fatalf("community SeedSkills=zh count = %d, want 5", zhCount)
 	}
 
 	sEnt, err := Open(Config{

@@ -14,13 +14,9 @@
 - **自带密钥（BYOK）** 接入 DeepSeek、OpenAI、Anthropic、Qwen/Bailian（通义千问与百炼）、Gemini、OpenRouter，也可连接 Ollama、vLLM/SGLang、NewAPI、LiteLLM 和 Sub2API。
 - **从工作台直接安装。** Docker 镜像在 `/opt/yue/cli-release` 内置 Linux x64 和 arm64 版 `yue`，通过 `/cli-install.md` 提供指南，通过 `/downloads/cli/*` 分发文件。
 
-## 产品预览
+![YUE AI Workbench 实机演示](docs/assets/yue-workbench-demo.gif)
 
-| 暖纸白 + 深青色工作台 · 1 条提示词接入 Agent 与首个任务引导 | 官方 Codex CLI 终端 · 自主安装 `yue` 并调用团队技能 |
-| --- | --- |
-| ![暖纸白与深青色工作台：1 条提示词安装与首个任务引导](docs/assets/01-portal-agent-install.png) | ![官方 Codex CLI 终端自主安装 yue 并调用团队技能](docs/assets/02-codex-real-tui-demo.png) |
-| **曜石黑运维遥测 · Sub2API 四联图表分析** | **团队技能中心 · Gitleaks / Ed25519 安全防护与 FinOps ROI** |
-| ![曜石黑运维遥测与 Sub2API 四联图表分析](docs/assets/03-ops-telemetry-dark.png) | ![团队技能中心、Gitleaks 与 Ed25519 安全防护及 FinOps ROI](docs/assets/04-skill-center-admin.png) |
+> 1440×900 高清完整演示（[`yue-workbench-demo-hd.mp4`](https://github.com/17-log/yue-workbench/releases/tag/v1.0.6)）与 Linux / macOS / Windows 预构建安装包：[GitHub Releases](https://github.com/17-log/yue-workbench/releases/latest)。
 
 ## 架构
 
@@ -33,13 +29,18 @@ flowchart LR
 
 ## 五分钟快速开始
 
-### 1. 用 Docker Compose 启动社区版与 PostgreSQL 16
+### 1. 用 Docker Compose 启动社区版（零编译直拉 GHCR 预构建镜像）
+
+默认直接拉取多架构预构建镜像 `ghcr.io/17-log/yue-workbench:latest`（支持 `linux/amd64` 与 `linux/arm64`）并联动 PostgreSQL 16，无需本机安装 Go 或等待源码编译：
 
 ```bash
 git clone https://github.com/17-log/yue-workbench.git
 cd yue-workbench
 docker compose up -d
 ```
+
+- **改为本地源码构建：** `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
+- **免 Docker 预构建单二进制：** 前往 [GitHub Releases](https://github.com/17-log/yue-workbench/releases/latest) 下载 `yue-server` / `yue-server-linux-arm64` / macOS / Windows 制品及 `SHA256SUMS.txt` 校验运行。
 
 ### 2. 登录并接入模型
 
@@ -62,26 +63,30 @@ docker compose logs yue-server
 #### 单容器 SQLite
 
 ```bash
-docker build --build-arg EDITION=community -t yue-workbench:community .
 docker run -d --name yue \
   -p 127.0.0.1:8780:8780 --stop-timeout 35 \
   -v yue_data:/data \
-  yue-workbench:community
+  ghcr.io/17-log/yue-workbench:latest
 
 # 查看首次启动自动生成的初始管理员登录码
 docker logs yue
 ```
+
+如需本地源码构建单容器镜像，可执行 `docker build --build-arg EDITION=community -t yue-workbench:community .` 后替换为 `yue-workbench:community`。
 
 #### 部署脚本与可选的 Caddy HTTPS
 
 首次部署时，脚本会显示初始登录码并保存到 `.env`。若已直接启动 Compose 且没有 `.env`，请先将 `deploy/.env.self-hosted.example` 复制为 `.env`，保留空的 `POSTGRES_PASSWORD` 以沿用原密码。
 
 ```bash
-# 自动生成强随机 POSTGRES_PASSWORD 与 YUE_BOOTSTRAP_CODE 并写入 .env
+# 自动生成强随机 POSTGRES_PASSWORD 与 YUE_BOOTSTRAP_CODE 并写入 .env（默认直拉 GHCR 镜像）
 ./deploy/self-host.sh docker
 
 # 启用 Caddy 自动 HTTPS（先在 .env 中设置真实 YUE_DOMAIN，脚本会自动开启 YUE_TRUST_PROXY=true）
 ./deploy/self-host.sh docker --https
+
+# 可选：改为结合 docker-compose.build.yml 从本地源码构建
+./deploy/self-host.sh docker --build
 ```
 
 #### 单个原生二进制与 SQLite
@@ -122,6 +127,26 @@ services:
       YUE_CHANNELS_FILE: /data/channels.yaml
       DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:?Set DEEPSEEK_API_KEY}"
 ```
+
+## 开箱即用：5 套中文高频业务技能模板（3 分钟上手）
+
+Docker Compose 首次启动默认内置 5 套中文企业高频技能（`YUE_SEED_SKILLS=zh`），部署完成即可运行 `yue skills list --compact` 与 `yue skills install <slug>` 立即体验。完整目录与使用说明见 [`examples/starter-skills/README.md`](examples/starter-skills/README.md)。
+
+| 技能名称 | 标识与模板目录 | 典型场景 | 可直接复制的首条提示词 |
+| --- | --- | --- | --- |
+| **会议纪要助手** | [`meeting-notes`](examples/starter-skills/meeting-notes/) | 将原始会议记录/逐字稿整理为结论、决策、负责人与截止时间行动项表及待跟进事项 | `用会议纪要助手把这段会议记录整理成结论、决策、负责人/截止时间行动项表和待跟进风险。` |
+| **周报汇总助手** | [`weekly-report`](examples/starter-skills/weekly-report/) | 汇总本周笔记、Git 日志或已授权办公文档，按向上汇报版/团队同步版输出核心产出、数据、下周计划与协同风险 | `用周报汇总助手根据本周笔记和 git 提交生成向上汇报版周报（核心产出、关键数据、下周计划、需协同事项）。` |
+| **合同风险初审** | [`contract-review`](examples/starter-skills/contract-review/) | 围绕付款开票、交付验收与 SLA、知识产权、违约责任与自动续约做结构化初筛（仅作 AI 辅助初审，不构成正式法律意见） | `用合同风险初审审查这份合同，按高风险红线、建议修订条款和缺失条款输出初审清单。` |
+| **表格对账分析** | [`sheet-reconcile`](examples/starter-skills/sheet-reconcile/) | 交叉核对多张 CSV/Excel/Markdown 表的缺失项、重复项、金额/数量差异与异常值，生成可审计差异表且绝不编造数字 | `用表格对账分析核对这两张表的订单号与金额差异，输出缺失项、重复项、差额明细和复核清单。` |
+| **客户晨会** | [`ke-hu-chen-hui`](examples/starter-skills/customer-morning-brief/) | 读取本地跟进表或已授权飞书（`lark-cli`）/钉钉（`dws`）表格与消息，梳理当日跟进优先级与风险，外发前严格人工确认 | `用客户晨会整理今天重点跟进客户、逾期风险与待确认事项，先输出草稿给我确认再执行外部发送。` |
+
+## 产品预览
+
+| 暖纸白 + 深青色工作台 · 1 条提示词接入 Agent 与首个任务引导 | 官方 Codex CLI 终端 · 自主安装 `yue` 并调用团队技能 |
+| --- | --- |
+| ![暖纸白与深青色工作台：1 条提示词安装与首个任务引导](docs/assets/01-portal-agent-install.png) | ![官方 Codex CLI 终端自主安装 yue 并调用团队技能](docs/assets/02-codex-real-tui-demo.png) |
+| **曜石黑运维遥测 · Sub2API 四联图表分析** | **团队技能中心 · Gitleaks / Ed25519 安全防护与 FinOps ROI** |
+| ![曜石黑运维遥测与 Sub2API 四联图表分析](docs/assets/03-ops-telemetry-dark.png) | ![团队技能中心、Gitleaks 与 Ed25519 安全防护及 FinOps ROI](docs/assets/04-skill-center-admin.png) |
 
 ## 面向智能体的命令行
 
@@ -172,7 +197,7 @@ yue skills search "SOP" --compact
 
 ## 服务配置与运维
 
-Compose 默认只在宿主机发布 `127.0.0.1:8780`。直接运行 `docker compose up -d --build` 时，若未设置 `POSTGRES_PASSWORD`，首次启动会生成随机密码，保存在 `yue_db_auth` 卷中。请连同数据库卷一起保留。
+Compose 默认只在宿主机发布 `127.0.0.1:8780`，直接拉取预构建镜像 `ghcr.io/17-log/yue-workbench:latest`，无需本地编译。直接运行 `docker compose up -d` 时，若未设置 `POSTGRES_PASSWORD`，首次启动会生成随机密码，保存在 `yue_db_auth` 卷中。请连同数据库卷一起保留。
 
 启用 HTTPS 时让域名解析到宿主机，保留 `YUE_BIND_HOST=127.0.0.1`，由 Caddy 通过容器网络访问后端，对外只开放 80 和 443 端口。
 
@@ -180,6 +205,7 @@ Compose 默认只在宿主机发布 `127.0.0.1:8780`。直接运行 `docker comp
 
 | 环境变量 | 用途 |
 | --- | --- |
+| `YUE_IMAGE` | Docker Compose 使用的服务端镜像，默认 `ghcr.io/17-log/yue-workbench:latest`（可固定为 `ghcr.io/17-log/yue-workbench:v1.0.6` 等版本标签）。 |
 | `YUE_LISTEN` | 服务监听地址。二进制默认使用 `127.0.0.1:8780`，容器内默认使用 `0.0.0.0:8780`。 |
 | `YUE_PUBLIC_URL`、`YUE_GATEWAY_URL` | 工作台地址默认是 `http://127.0.0.1:8780`，网关地址留空时沿用工作台地址。两者均不带路径。 |
 | `YUE_DATA_DIR` | 数据目录。二进制默认用 `.yue-data`，原生部署脚本用 `.yue-selfhosted`，容器用 `/data`。 |

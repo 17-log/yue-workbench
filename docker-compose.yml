@@ -1,3 +1,5 @@
+# Default: pulls the prebuilt multi-arch GHCR image (no local Go build required).
+# To build from source instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 services:
   postgres:
     image: postgres:16-alpine
@@ -32,12 +34,7 @@ services:
       retries: 10
 
   yue-server:
-    build:
-      context: .
-      args:
-        EDITION: ${YUE_EDITION:-community}
-        VERSION: ${YUE_VERSION:-1.0.6}
-    image: yue-workbench:${YUE_EDITION:-community}
+    image: ${YUE_IMAGE:-ghcr.io/17-log/yue-workbench:latest}
     restart: unless-stopped
     stop_grace_period: 35s
     depends_on:

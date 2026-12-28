@@ -14,13 +14,9 @@
 - **Bring your own keys (BYOK)** for DeepSeek, OpenAI, Anthropic, Qwen/Bailian, Gemini and OpenRouter, or connect Ollama, vLLM/SGLang, NewAPI, LiteLLM and Sub2API.
 - **Install from your own portal.** Docker bundles the Linux x64 and arm64 `yue` CLI in `/opt/yue/cli-release` and serves the guide at `/cli-install.md` and binaries at `/downloads/cli/*`.
 
-## Visual showcase
+![YUE AI Workbench live demo](docs/assets/yue-workbench-demo.gif)
 
-| Warm Paper + Deep Teal Portal — 1-Prompt Agent Install & First-Task Guide | Official Codex CLI TUI — Autonomous `yue` Install & Team Skill Invocation |
-| --- | --- |
-| ![Warm Paper + Deep Teal Portal — 1-Prompt Agent Install and First-Task Guide](docs/assets/01-portal-agent-install.png) | ![Official Codex CLI TUI autonomously installing yue and calling team skills](docs/assets/02-codex-real-tui-demo.png) |
-| **Dark Obsidian Ops Telemetry — Sub2API 4-Chart Analytics** | **Team Skill Center — Gitleaks / Ed25519 Security & FinOps ROI** |
-| ![Dark Obsidian Ops Telemetry and Sub2API 4-Chart Analytics](docs/assets/03-ops-telemetry-dark.png) | ![Team Skill Center, Gitleaks and Ed25519 Security, and FinOps ROI](docs/assets/04-skill-center-admin.png) |
+> Full 1440×900 HD showcase ([`yue-workbench-demo-hd.mp4`](https://github.com/17-log/yue-workbench/releases/tag/v1.0.6)) & prebuilt Linux / macOS / Windows binaries on [GitHub Releases](https://github.com/17-log/yue-workbench/releases/latest).
 
 ## Architecture
 
@@ -33,13 +29,18 @@ flowchart LR
 
 ## Five-minute quickstart
 
-### 1. Start Community with Docker Compose and PostgreSQL 16
+### 1. Start Community with Docker Compose (Zero-Build Prebuilt GHCR Image)
+
+Pulls the prebuilt multi-arch (`linux/amd64` & `linux/arm64`) image `ghcr.io/17-log/yue-workbench:latest` alongside PostgreSQL 16 — no local Go toolchain or compile wait required:
 
 ```bash
 git clone https://github.com/17-log/yue-workbench.git
 cd yue-workbench
 docker compose up -d
 ```
+
+- **Build from source instead:** `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
+- **Prebuilt single binary (no Docker):** Download `yue-server` / `yue-server-linux-arm64` / macOS / Windows packages & `SHA256SUMS.txt` from [GitHub Releases](https://github.com/17-log/yue-workbench/releases/latest).
 
 ### 2. Sign in and connect a model
 
@@ -62,26 +63,30 @@ Ask the agent to “Find a team skill for meeting notes and summarize its instru
 #### Single container with SQLite
 
 ```bash
-docker build --build-arg EDITION=community -t yue-workbench:community .
 docker run -d --name yue \
   -p 127.0.0.1:8780:8780 --stop-timeout 35 \
   -v yue_data:/data \
-  yue-workbench:community
+  ghcr.io/17-log/yue-workbench:latest
 
 # View the auto-generated initial admin login code
 docker logs yue
 ```
+
+To build the image locally instead, run `docker build --build-arg EDITION=community -t yue-workbench:community .` and swap in `yue-workbench:community`.
 
 #### Compose helper and optional Caddy HTTPS
 
 On a fresh host the helper prints the initial code and saves it in `.env`. If you already started Compose without `.env`, copy `deploy/.env.self-hosted.example` to `.env` first and leave `POSTGRES_PASSWORD` empty to reuse the stored password.
 
 ```bash
-# Generates a secure .env with random POSTGRES_PASSWORD and YUE_BOOTSTRAP_CODE
+# Generates a secure .env with random POSTGRES_PASSWORD and YUE_BOOTSTRAP_CODE (pulls GHCR by default)
 ./deploy/self-host.sh docker
 
 # Production HTTPS with Caddy (set YUE_DOMAIN in .env first; automatically enables YUE_TRUST_PROXY=true)
 ./deploy/self-host.sh docker --https
+
+# Optional: compile locally from source via docker-compose.build.yml
+./deploy/self-host.sh docker --build
 ```
 
 #### Single native binary with SQLite
@@ -122,6 +127,26 @@ services:
       YUE_CHANNELS_FILE: /data/channels.yaml
       OPENAI_API_KEY: "${OPENAI_API_KEY:?Set OPENAI_API_KEY}"
 ```
+
+## 3-Minute Out-of-the-Box Chinese Starter Skills
+
+Compose seeds 5 practical Chinese enterprise skill templates on first boot (`YUE_SEED_SKILLS=zh` by default), so your team can run real workflows immediately via `yue skills list --compact` and `yue skills install <slug>`. Browse all templates and usage notes in [`examples/starter-skills/README.md`](examples/starter-skills/README.md).
+
+| Skill | Slug & Template | Scenario | Copy-Paste Starter Prompt |
+| --- | --- | --- | --- |
+| **会议纪要助手** | [`meeting-notes`](examples/starter-skills/meeting-notes/) | Turn raw meeting notes or transcripts into conclusions, decisions, owner/deadline action items, and open follow-ups | `用会议纪要助手把这段会议记录整理成结论、决策、负责人/截止时间行动项表和待跟进风险。` |
+| **周报汇总助手** | [`weekly-report`](examples/starter-skills/weekly-report/) | Aggregate local notes, git logs, or authorized office docs into core outputs, metrics, next-week plan, and blockers (executive vs. team view) | `用周报汇总助手根据本周笔记和 git 提交生成向上汇报版周报（核心产出、关键数据、下周计划、需协同事项）。` |
+| **合同风险初审** | [`contract-review`](examples/starter-skills/contract-review/) | Screen commercial contracts for payment, SLA/acceptance, IP, liability caps, and auto-renewal risks (AI screening only, not legal advice) | `用合同风险初审审查这份合同，按高风险红线、建议修订条款和缺失条款输出初审清单。` |
+| **表格对账分析** | [`sheet-reconcile`](examples/starter-skills/sheet-reconcile/) | Cross-check CSV/Excel/Markdown tables for missing keys, duplicates, amount/quantity variances, and outliers without fabricating figures | `用表格对账分析核对这两张表的订单号与金额差异，输出缺失项、重复项、差额明细和复核清单。` |
+| **客户晨会** | [`ke-hu-chen-hui`](examples/starter-skills/customer-morning-brief/) | Summarize follow-up sheets or authorized Feishu (`lark-cli`) / DingTalk (`dws`) updates into today’s outreach & risk brief (human confirmation before sending) | `用客户晨会整理今天重点跟进客户、逾期风险与待确认事项，先输出草稿给我确认再执行外部发送。` |
+
+## Visual showcase
+
+| Warm Paper + Deep Teal Portal — 1-Prompt Agent Install & First-Task Guide | Official Codex CLI TUI — Autonomous `yue` Install & Team Skill Invocation |
+| --- | --- |
+| ![Warm Paper + Deep Teal Portal — 1-Prompt Agent Install and First-Task Guide](docs/assets/01-portal-agent-install.png) | ![Official Codex CLI TUI autonomously installing yue and calling team skills](docs/assets/02-codex-real-tui-demo.png) |
+| **Dark Obsidian Ops Telemetry — Sub2API 4-Chart Analytics** | **Team Skill Center — Gitleaks / Ed25519 Security & FinOps ROI** |
+| ![Dark Obsidian Ops Telemetry and Sub2API 4-Chart Analytics](docs/assets/03-ops-telemetry-dark.png) | ![Team Skill Center, Gitleaks and Ed25519 Security, and FinOps ROI](docs/assets/04-skill-center-admin.png) |
 
 ## Agent-first CLI
 
@@ -172,7 +197,7 @@ yue skills search "SOP" --compact
 
 ## Running the server
 
-Compose publishes `127.0.0.1:8780` by default. If you run `docker compose up -d --build` with an empty `POSTGRES_PASSWORD`, Compose generates a password on first boot. Keep the `yue_db_auth` volume with the database.
+Compose publishes `127.0.0.1:8780` by default and pulls `ghcr.io/17-log/yue-workbench:latest` without compiling locally. If you run `docker compose up -d` with an empty `POSTGRES_PASSWORD`, Compose generates a password on first boot. Keep the `yue_db_auth` volume with the database.
 
 For HTTPS, point DNS at the host and let Caddy serve ports 80 and 443. Keep `YUE_BIND_HOST=127.0.0.1` so only Caddy accepts external traffic.
 
@@ -180,6 +205,7 @@ Explicit flags override their corresponding environment variables.
 
 | Variable | Meaning |
 | --- | --- |
+| `YUE_IMAGE` | Docker Compose server image. Defaults to `ghcr.io/17-log/yue-workbench:latest` (pin e.g. `ghcr.io/17-log/yue-workbench:v1.0.6` for reproducible rollouts). |
 | `YUE_LISTEN` | Server bind address. Defaults to `127.0.0.1:8780` natively and `0.0.0.0:8780` inside Docker. |
 | `YUE_PUBLIC_URL`, `YUE_GATEWAY_URL` | Portal origin (default `http://127.0.0.1:8780`) and gateway origin (defaults to the portal). Use origins without paths. |
 | `YUE_DATA_DIR` | State directory. Defaults to `.yue-data` for the binary, `.yue-selfhosted` for the native helper and `/data` in Docker. |

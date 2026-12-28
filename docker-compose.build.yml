@@ -1,0 +1,10 @@
+# Source-build overlay for docker-compose.yml (builds yue-server locally instead of pulling GHCR):
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  yue-server:
+    build:
+      context: .
+      args:
+        EDITION: ${YUE_EDITION:-community}
+        VERSION: ${YUE_VERSION:-1.0.6}
+    image: yue-workbench:${YUE_EDITION:-community}

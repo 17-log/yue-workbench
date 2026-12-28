@@ -82,9 +82,9 @@ func TestSeedSkillsModes(t *testing.T) {
 		wantName  string
 	}{
 		{"none", 0, "", ""},
-		{"en", 3, "customer-morning-brief", "Customer Morning Brief"},
-		{"zh", 3, "ke-hu-chen-hui", "客户晨会"},
-		{"bilingual", 3, "ke-hu-chen-hui", "客户晨会 / Customer Morning Brief"},
+		{"en", 5, "customer-morning-brief", "Customer Morning Brief"},
+		{"zh", 5, "ke-hu-chen-hui", "客户晨会"},
+		{"bilingual", 5, "ke-hu-chen-hui", "客户晨会 / Customer Morning Brief"},
 		{"", 2, protocol.MeetingSkillSlug, "会议纪要助手"},
 	}
 

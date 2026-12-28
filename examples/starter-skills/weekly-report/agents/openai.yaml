@@ -1,0 +1,6 @@
+interface:
+  display_name: 周报汇总助手
+  short_description: 汇总本地笔记、Git 记录或已授权办公文档为结构化周报，支持向上汇报版与团队同步版。
+  default_prompt: 用「周报汇总助手」整理我本周的工作记录，按向上汇报版输出本周核心产出、关键数据、下周计划与风险协同，缺失数据标为待补充。
+policy:
+  allow_implicit_invocation: true
