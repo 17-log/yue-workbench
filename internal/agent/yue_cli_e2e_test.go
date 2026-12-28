@@ -168,24 +168,30 @@ func TestYueCLIE2E(t *testing.T) {
 		}
 	}
 	if runtime.GOOS == "darwin" {
+		// Preserve full macOS session environment (Keychain / XPC / LaunchServices) while keeping HOME & proxy isolated.
+		overrideKeys := map[string]bool{
+			"HOME": true, "XDG_CONFIG_HOME": true, "XDG_DATA_HOME": true, "PATH": true,
+			"DBUS_SESSION_BUS_ADDRESS": true, "NO_PROXY": true, "no_proxy": true,
+			"HTTP_PROXY": true, "http_proxy": true, "HTTPS_PROXY": true, "https_proxy": true,
+			"ALL_PROXY": true, "all_proxy": true, "YUE_AGENT_BRIDGE_PORT": true,
+			"YUE_CODEX_SKILLS_DIR": true, "YUE_NO_META_SKILL": true, "YUE_NO_CLI_ALLOWLIST": true,
+		}
+		var darwinEnv []string
+		for _, kv := range os.Environ() {
+			k, _, ok := strings.Cut(kv, "=")
+			if ok && !overrideKeys[k] {
+				darwinEnv = append(darwinEnv, kv)
+			}
+		}
+		baseEnv = append(darwinEnv, baseEnv...)
 		if realHome, err := os.UserHomeDir(); err == nil && realHome != "" {
 			if err := os.MkdirAll(filepath.Join(tempHome, "Library", "Preferences"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			for _, rel := range []string{
-				filepath.Join("Library", "Keychains"),
-				filepath.Join("Library", "Preferences", "com.apple.security.plist"),
-			} {
-				src := filepath.Join(realHome, rel)
-				dst := filepath.Join(tempHome, rel)
-				if _, err := os.Stat(src); err == nil && os.Symlink(src, dst) == nil {
-					t.Cleanup(func() { _ = os.Remove(dst) })
-				}
-			}
-		}
-		for _, k := range []string{"USER", "LOGNAME", "TMPDIR", "SECURITYSESSIONID", "XPC_FLAGS", "XPC_SERVICE_NAME"} {
-			if v := os.Getenv(k); v != "" {
-				baseEnv = append(baseEnv, k+"="+v)
+			src := filepath.Join(realHome, "Library", "Preferences", "com.apple.security.plist")
+			dst := filepath.Join(tempHome, "Library", "Preferences", "com.apple.security.plist")
+			if _, err := os.Stat(src); err == nil && os.Symlink(src, dst) == nil {
+				t.Cleanup(func() { _ = os.Remove(dst) })
 			}
 		}
 	}
