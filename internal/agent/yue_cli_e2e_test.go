@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -167,34 +168,19 @@ func TestYueCLIE2E(t *testing.T) {
 		}
 	}
 	if runtime.GOOS == "darwin" {
-		kc := filepath.Join(tempHome, "Library", "Keychains", "yue-e2e.keychain-db")
-		if err := os.MkdirAll(filepath.Dir(kc), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		for _, secArgs := range [][]string{
-			{"create-keychain", "-p", "test-pass", kc},
-			{"set-keychain-settings", kc},
-			{"list-keychains", "-d", "user", "-s", kc},
-			{"default-keychain", "-d", "user", "-s", kc},
-			{"unlock-keychain", "-p", "test-pass", kc},
-		} {
-			cmd := exec.Command("/usr/bin/security", secArgs...)
-			cmd.Env = baseEnv
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("security %v failed: %v\n%s", secArgs, err, string(out))
+		for _, k := range []string{"USER", "LOGNAME", "TMPDIR", "SECURITYSESSIONID", "XPC_FLAGS", "XPC_SERVICE_NAME"} {
+			if v := os.Getenv(k); v != "" {
+				baseEnv = append(baseEnv, k+"="+v)
 			}
 		}
-		t.Cleanup(func() {
-			cmd := exec.Command("/usr/bin/security", "delete-keychain", kc)
-			cmd.Env = baseEnv
-			_ = cmd.Run()
-		})
 	}
 
 	runYue := func(wantExit int, args ...string) (string, string) {
 		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+		defer cancel()
 		fullArgs := append([]string{"--state-dir", stateDir}, args...)
-		cmd := exec.Command(yueBin, fullArgs...)
+		cmd := exec.CommandContext(ctx, yueBin, fullArgs...)
 		cmd.Env = baseEnv
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout

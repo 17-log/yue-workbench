@@ -28,8 +28,13 @@ jobs:
           ci_keychain="$RUNNER_TEMP/yue-ci.keychain-db"
           ci_password="$(openssl rand -hex 24)"
           security create-keychain -p "$ci_password" "$ci_keychain"
+          security set-keychain-settings "$ci_keychain"
+          security list-keychains -d user -s "$ci_keychain"
           security default-keychain -d user -s "$ci_keychain"
           security unlock-keychain -p "$ci_password" "$ci_keychain"
+          security add-generic-password -U -s "yue-ci-probe" -a "probe" -w "ok"
+          test "$(security find-generic-password -s "yue-ci-probe" -wa "probe")" = "ok"
+          security delete-generic-password -s "yue-ci-probe" -a "probe"
       - run: go test ./...
       - run: go vet ./...
       - run: go run ./cmd/yue-agent -version
