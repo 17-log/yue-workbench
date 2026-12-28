@@ -85,7 +85,8 @@ fi
 
 output_parent="$(dirname "$output")"
 mkdir -p "$output_parent"
-output="$(cd "$output_parent" && pwd -P)/$(basename "$output")"
+output_parent="$(cd "$output_parent" && pwd -P)"
+output="$output_parent/$(basename "$output")"
 build_dir="$(mktemp -d "$output_parent/.yue-build.XXXXXXXX")"
 trap 'rm -rf "$build_dir"' EXIT
 stage="$build_dir/output"
