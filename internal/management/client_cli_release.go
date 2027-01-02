@@ -2,6 +2,7 @@ package management
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -39,10 +40,12 @@ type cliReleaseAsset struct {
 	Signature string `json:"signature_b64"`
 }
 type cliReleaseManifest struct {
-	Version     string            `json:"version"`
-	PublishedAt string            `json:"published_at"`
-	Notes       string            `json:"notes"`
-	Assets      []cliReleaseAsset `json:"assets"`
+	Version        string            `json:"version"`
+	PublishedAt    string            `json:"published_at"`
+	Notes          string            `json:"notes"`
+	Paused         bool              `json:"paused,omitempty"`
+	RolloutPercent *int              `json:"rollout_percent,omitempty"`
+	Assets         []cliReleaseAsset `json:"assets"`
 }
 
 func validDownloadName(name string) bool {
@@ -81,6 +84,9 @@ func readCLIManifest(root *os.Root) (*cliReleaseManifest, error) {
 	}
 	var m cliReleaseManifest
 	if len(data) > maxCLIManifestSize || json.Unmarshal(data, &m) != nil || m.Assets == nil {
+		return nil, os.ErrInvalid
+	}
+	if m.RolloutPercent != nil && (*m.RolloutPercent < 0 || *m.RolloutPercent > 100) {
 		return nil, os.ErrInvalid
 	}
 	if _, err := semver.Parse(m.Version); err != nil {
@@ -127,7 +133,23 @@ func (m *cliReleaseManifest) asset(root *os.Root, osName, arch string) *cliRelea
 	return nil
 }
 
-func (s *Server) clientCLIRelease(w http.ResponseWriter, r *http.Request, _ clientAuthContext) error {
+// Keep cohorts stable across release versions and personal key rotations.
+// These are distribution controls for authenticated updates, not access controls
+// for public, first-install downloads.
+func (m *cliReleaseManifest) holdReason(id Identity) string {
+	if m.Paused {
+		return "UPDATE_PAUSED"
+	}
+	if pct := m.RolloutPercent; pct != nil {
+		h := sha256.Sum256([]byte(id.Tenant + "\x00" + id.Member))
+		if int(binary.BigEndian.Uint32(h[:4])%100) >= *pct {
+			return "UPDATE_DEFERRED"
+		}
+	}
+	return ""
+}
+
+func (s *Server) clientCLIRelease(w http.ResponseWriter, r *http.Request, ac clientAuthContext) error {
 	q := r.URL.Query()
 	osName, arch := q.Get("os"), q.Get("arch")
 	if !validCLIPlatform(osName, arch) {
@@ -144,6 +166,10 @@ func (s *Server) clientCLIRelease(w http.ResponseWriter, r *http.Request, _ clie
 		respond(w, 200, map[string]any{"ok": true, "configured": true, "available": false, "version": m.Version})
 		return nil
 	}
+	if code := m.holdReason(ac.Identity); code != "" {
+		respond(w, 200, map[string]any{"ok": true, "configured": true, "available": false, "version": m.Version, "code": code})
+		return nil
+	}
 	respond(w, 200, map[string]any{
 		"ok": true, "configured": true, "available": true, "version": m.Version, "published_at": m.PublishedAt, "notes": m.Notes,
 		"os": a.OS, "arch": a.Arch, "file": a.File, "size": a.Size, "sha256": a.SHA256, "signature_b64": a.Signature,
@@ -152,21 +178,26 @@ func (s *Server) clientCLIRelease(w http.ResponseWriter, r *http.Request, _ clie
 	return nil
 }
 
-func (s *Server) clientCLIReleaseDownload(w http.ResponseWriter, r *http.Request, _ clientAuthContext) error {
+func (s *Server) clientCLIReleaseDownload(w http.ResponseWriter, r *http.Request, ac clientAuthContext) error {
 	q := r.URL.Query()
 	osName, arch := q.Get("os"), q.Get("arch")
 	if !validCLIPlatform(osName, arch) {
 		return invalid
 	}
-	return s.downloadCLI(w, r, osName, arch, "")
+	return s.downloadCLI(w, r, osName, arch, "", &ac.Identity)
 }
 
-func (s *Server) downloadCLI(w http.ResponseWriter, r *http.Request, osName, arch, downloadName string) error {
+func (s *Server) downloadCLI(w http.ResponseWriter, r *http.Request, osName, arch, downloadName string, id *Identity) error {
 	root, m := s.openCLIRelease()
 	if m == nil {
 		return notFound
 	}
 	defer root.Close()
+	if id != nil {
+		if code := m.holdReason(*id); code != "" {
+			return fault{http.StatusConflict, code, "当前发布暂停或尚未覆盖此账号"}
+		}
+	}
 	a := m.asset(root, osName, arch)
 	if a == nil {
 		return notFound

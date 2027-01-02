@@ -36,7 +36,9 @@ func defaultExecutablePath() (string, error) {
 func runUpdateSelfTest(ctx context.Context, path, version string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, "version", "--json").Output()
+	cmd := exec.CommandContext(ctx, path, "version", "--json")
+	hideUpdateWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return err
 	}
@@ -51,6 +53,7 @@ func runUpdateSelfTest(ctx context.Context, path, version string) error {
 
 type cliRelease struct {
 	protocol.CLIReleaseAsset
+	Code         string `json:"code,omitempty"`
 	OK           bool   `json:"ok"`
 	Configured   bool   `json:"configured"`
 	Available    bool   `json:"available"`
@@ -81,6 +84,8 @@ func (a *Agent) checkCLIUpdate(ctx context.Context) (cliUpdateSummary, cliReleas
 	switch {
 	case !rel.Configured:
 		s.Code = "UPDATE_NOT_CONFIGURED"
+	case rel.Code == "UPDATE_PAUSED" || rel.Code == "UPDATE_DEFERRED":
+		s.Code = rel.Code
 	case !rel.Available:
 		s.Code = "UPDATE_UNSUPPORTED_PLATFORM"
 	default:
@@ -111,54 +116,135 @@ func updateFailure(code, message string) error {
 	return cliCodeError{ExitCode: 1, Code: code, Message: message, Hint: "请检查工作台发布文件，或从企业工作台下载安装包。"}
 }
 
-func (c *cliRunner) update(ctx context.Context, a *Agent, f commandFlags) error {
+func (c *cliRunner) update(ctx context.Context, a *Agent, f commandFlags) (runErr error) {
+	exe, err := cliExecutablePath()
+	if err != nil {
+		return err
+	}
+	st, err := a.readUpdateState()
+	if err != nil && !f.check {
+		return err
+	}
+	switch {
+	case f.updateStatus:
+		c.reportUpdateState(a, st, exe, "UPDATE_STATUS")
+		return nil
+	case f.rollback:
+		return c.rollbackCLI(ctx, a, st, exe, f.yes)
+	case f.autoMode == "on" || f.autoMode == "off":
+		return c.setAuto(a, st, exe, f.autoMode == "on")
+	case f.autoMode == "run":
+		if !st.autoDue(a, exe) {
+			c.reportUpdateState(a, st, exe, "AUTO_UPDATE_SKIPPED")
+			return nil
+		}
+		st.LastAuto = time.Now().Unix()
+		f.yes = true
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 90*time.Second)
+		defer cancel()
+	}
+	var targets []string
+	if f.all {
+		targets, err = a.updateSkillTargets(f.targets)
+		if err != nil {
+			return err
+		}
+	}
+	initial, _ := os.Stat(exe)
+	if !f.check && a.lock != nil {
+		defer func() {
+			st.LastCheckedAt = protocol.Now()
+			if runErr != nil {
+				st.LastCode = "UPDATE_FAILED"
+				var local cliCodeError
+				if errors.As(runErr, &local) {
+					st.LastCode = local.Code
+				}
+			}
+			if saveErr := writeJSON(a.updateStateFile(), st); saveErr != nil {
+				runErr = errors.Join(runErr, fmt.Errorf("无法保存本机更新回执：%w", saveErr))
+			}
+		}()
+	}
 	s, rel, err := a.checkCLIUpdate(ctx)
+	st.LastCode, st.LastVersion = s.Code, s.Latest
 	if err != nil {
 		if authFailure(err) || errors.As(err, new(directAPIError)) {
 			return err
 		}
 		return updateFailure(s.Code, err.Error())
 	}
-	root := strings.TrimSpace(protocol.EmbeddedTrustRoot)
+	root := a.updateRoot()
 	signature := "unpinned"
 	if root != "" {
 		signature = "required"
 	}
-	result := cliObject{"ok": true, "code": s.Code, "current": s.Current, "latest": s.Latest, "signature": signature,
-		"configured": s.Configured, "available": s.Available}
+	result := cliObject{"ok": true, "code": s.Code, "current": s.Current, "latest": s.Latest,
+		"signature": signature, "configured": s.Configured, "available": s.Available}
 	if rel.PublishedAt != "" {
 		result["published_at"] = rel.PublishedAt
 	}
 	if rel.Notes != "" {
 		result["notes"] = rel.Notes
 	}
+	if f.all {
+		result["targets"] = targets
+	}
 	c.result = result
 	message := map[string]string{
 		"UP_TO_DATE": "已是最新版本", "UPDATE_AVAILABLE": "可升级到 " + s.Latest,
 		"UPDATE_NOT_CONFIGURED": "工作台尚未发布命令行更新", "UPDATE_UNSUPPORTED_PLATFORM": "暂无适用于本机的安装包",
+		"UPDATE_PAUSED": "管理员已暂停更新", "UPDATE_DEFERRED": "暂未轮到当前账号更新",
 	}
 	fmt.Fprintf(c.human, "当前版本 %s，%s。\n", s.Current, message[s.Code])
 	if f.check {
 		return nil
 	}
 	result["applied"] = false
-	if !s.Available || !f.yes && (c.machine() || !a.Prompt("确认安装新版本")) {
+	if f.all && !f.yes {
+		result["hint"] = "运行 yue update --all --yes 更新程序并同步团队技能"
+		fmt.Fprintln(c.human, result["hint"])
 		return nil
 	}
-	exe, err := cliExecutablePath()
-	if err != nil {
-		return err
+	if s.Available {
+		if !f.yes && (c.machine() || !a.Prompt("确认安装新版本")) {
+			return nil
+		}
+		if a.lock == nil {
+			return ErrAgentBusy
+		}
+		if err := c.updatableBinary(exe); err != nil {
+			return err
+		}
+		lock, err := lockCLIExecutable(exe)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		info, err := os.Stat(exe)
+		if err != nil || initial == nil || !os.SameFile(initial, info) {
+			return ErrAgentBusy
+		}
+		oldDigest, err := hashCLIFile(exe, io.Discard)
+		if err != nil {
+			return err
+		}
+		if err := a.installCLIRelease(ctx, exe, rel, root); err != nil {
+			return err
+		}
+		st.LastCode = "UPDATED"
+		st.BinaryID, st.InstalledVersion, st.InstalledSHA = protocol.SHA([]byte(exe)), s.Latest, strings.ToLower(rel.SHA256)
+		st.BackupVersion, st.BackupSHA = s.Current, oldDigest
+		result["code"], result["version"], result["applied"] = "UPDATED", rel.Version, true
+		result["path"], result["backup_path"] = exe, exe+".bak"
+		const hint = "运行 yue sync 刷新 AI 客户端授权"
+		result["hint"] = hint
+		fmt.Fprintln(c.human, hint)
 	}
-	if strings.Contains(filepath.ToSlash(exe), ".app/Contents/") {
-		return cliCodeError{ExitCode: 1, Code: "UPDATE_MANAGED_BY_INSTALLER", Message: "应用包内的命令行由安装程序管理。", Hint: "请从企业工作台下载新版安装包并安装。"}
+	if f.all {
+		return c.updateSkills(ctx, a, targets, result)
 	}
-	if err := a.installCLIRelease(ctx, exe, rel, root); err != nil {
-		return err
-	}
-	const hint = "运行 yue sync 刷新 AI 客户端授权"
-	c.result = cliObject{"ok": true, "applied": true, "code": "UPDATED", "current": s.Current, "latest": s.Latest, "version": rel.Version,
-		"path": exe, "backup_path": exe + ".bak", "signature": signature, "hint": hint}
-	fmt.Fprintln(c.human, hint)
 	return nil
 }
 
@@ -252,13 +338,8 @@ func (a *Agent) installCLIRelease(ctx context.Context, exe string, rel cliReleas
 	if err := cliSelfTest(ctx, path, rel.Version); err != nil {
 		return updateFailure("CLI_UPDATE_SELFTEST_FAILED", "新版本自检失败："+err.Error())
 	}
-	bak := exe + ".bak"
-	_ = os.Remove(bak)
-	if err := cliUpdateRename(exe, bak); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := cliUpdateRename(path, exe); err != nil {
-		return errors.Join(err, cliUpdateRename(bak, exe))
-	}
-	return nil
+	return swapCLI(exe, path)
 }

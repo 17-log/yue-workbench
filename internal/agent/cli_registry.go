@@ -144,10 +144,15 @@ var cliCommands = []cliCommand{
 		Output: []string{"ok", "cli", "server"}},
 	{Name: "schema", Args: "<命令…>", Summary: "查看命令参数和输出字段", AgentSafe: true,
 		Output: []string{"ok", "name", "aliases", "args", "summary", "write", "agent_safe", "flags", "output_keys"}},
-	{Name: "update", Summary: "检查或安装命令行更新",
+	{Name: "update", Write: true, Summary: "检查、升级或回退命令行，管理自动更新",
 		Flags: func(fs *flag.FlagSet, f *commandFlags) {
 			fs.BoolVar(&f.check, "check", false, "只检查版本")
-			fs.BoolVar(&f.yes, "yes", false, "确认安装更新")
+			fs.BoolVar(&f.yes, "yes", false, "确认更新或回退")
+			fs.BoolVar(&f.updateStatus, "status", false, "只读查看本机更新状态和回执")
+			fs.BoolVar(&f.rollback, "rollback", false, "预览回退到上个版本，配合 --yes 执行")
+			fs.StringVar(&f.autoMode, "auto", "", "自动更新 on、off 或 run（到期检查）")
+			fs.BoolVar(&f.all, "all", false, "同时同步已配置客户端的团队技能，配合 --yes 执行")
+			fs.StringVar(&f.targets, "targets", "", "配合 --all 指定目标客户端，多个用逗号分隔")
 		}, Output: []string{"ok", "code", "current", "latest", "signature", "configured", "available"}},
 	{Name: "diag", Summary: "查看桌面诊断信息", Output: []string{"ok", "version", "gateway_probe", "clients", "connectors", "gui_running", "bridge", "precheck_summary"}},
 	{Name: "clients", Summary: "检查本机 AI 客户端", Output: []string{"ok", "gateway_url", "anthropic_base_url", "clients", "skills", "connectors", "platform_os"}},

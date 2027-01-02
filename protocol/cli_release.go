@@ -8,10 +8,12 @@ import (
 )
 
 type CLIReleaseManifest struct {
-	Version     string            `json:"version"`
-	PublishedAt string            `json:"published_at"`
-	Notes       string            `json:"notes,omitempty"`
-	Assets      []CLIReleaseAsset `json:"assets"`
+	Version        string            `json:"version"`
+	PublishedAt    string            `json:"published_at"`
+	Notes          string            `json:"notes,omitempty"`
+	Paused         bool              `json:"paused,omitempty"`
+	RolloutPercent *int              `json:"rollout_percent,omitempty"`
+	Assets         []CLIReleaseAsset `json:"assets"`
 }
 
 type CLIReleaseAsset struct {

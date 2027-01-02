@@ -24,7 +24,7 @@ func (s *Server) clientCapabilities(w http.ResponseWriter, r *http.Request, ac c
 		"ok": true, "api_version": 1, "server_version": protocol.ProductVersion, "deployment_protocol_version": protocol.Version,
 		"features":  map[string]bool{"scoped_tokens": true, "device_login": true, "cli_release": true},
 		"scopes":    map[string]any{"catalog": clientScopeCatalog, "effective": ac.Scopes, "role_ceiling": scopeCeiling(ac.Role), "scope_mode": ac.ScopeMode},
-		"endpoints": clientEndpoints, "cli": s.cliVersionInfo(r),
+		"endpoints": clientEndpoints, "cli": s.cliVersionInfo(r, ac.Identity),
 	}
 	if slices.Contains(ac.Scopes, "skills:read") {
 		skills, err := s.clientSkillSummary(r.Context(), ac.Identity)
@@ -44,7 +44,7 @@ func (s *Server) clientCapabilities(w http.ResponseWriter, r *http.Request, ac c
 	return nil
 }
 
-func (s *Server) cliVersionInfo(r *http.Request) map[string]any {
+func (s *Server) cliVersionInfo(r *http.Request, id Identity) map[string]any {
 	current := clientVersionHeader(r)
 	info := map[string]any{"current_version": current}
 	root, m := s.openCLIRelease()
@@ -54,7 +54,7 @@ func (s *Server) cliVersionInfo(r *http.Request) map[string]any {
 	defer root.Close()
 	installed, err := semver.Parse(current)
 	latest, _ := semver.Parse(m.Version)
-	available := err == nil && latest.GT(installed)
+	available := err == nil && latest.GT(installed) && m.holdReason(id) == ""
 	q := r.URL.Query()
 	if q.Has("os") || q.Has("arch") {
 		available = available && m.asset(root, q.Get("os"), q.Get("arch")) != nil

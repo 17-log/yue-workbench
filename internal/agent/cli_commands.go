@@ -24,6 +24,8 @@ type commandFlags struct {
 	taskFlags
 	previewOnly, strictSync                             bool
 	verify                                              bool
+	updateStatus, rollback                              bool
+	autoMode                                            string
 	start, apply, scopesSet, clientNameSet              bool
 	resume                                              string
 	wait                                                time.Duration

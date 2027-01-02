@@ -219,7 +219,7 @@ func (c *cliRunner) flags(name string) *flag.FlagSet {
 	return fs
 }
 
-func (c *cliRunner) run(ctx context.Context, args []string) error {
+func (c *cliRunner) run(ctx context.Context, args []string) (runErr error) {
 	fs := c.flags(c.ProgName)
 	gui := fs.Bool("gui", false, "打开桌面助手")
 	version := fs.Bool("version", false, "显示版本")
@@ -335,10 +335,21 @@ func (c *cliRunner) run(ctx context.Context, args []string) error {
 		return errors.New("--dry-run 不能与 --apply 同用")
 	}
 	preview := (command == "agent setup" || command == "setup") && !options.apply || options.previewOnly || options.taskDryRun
+	if command == "update" {
+		if err := options.validateUpdate(pos); err != nil {
+			return err
+		}
+		preview = options.check || options.updateStatus || ((options.rollback || options.all) && !options.yes)
+	}
 	if cmd.Write && !deviceFlow && !preview {
 		open = Open
 	}
 	a, err := open(c.StateDir, c.human)
+	// A busy desktop need not prevent reporting that nothing is available.
+	// Actual installations always require the writer lock.
+	if errors.Is(err, ErrAgentBusy) && command == "update" && options.yes && !options.all && !options.rollback {
+		a, err = OpenReadOnly(c.StateDir, c.human)
+	}
 	if err != nil {
 		return err
 	}
@@ -346,6 +357,13 @@ func (c *cliRunner) run(ctx context.Context, args []string) error {
 	a.HomeDir = c.HomeDir
 	a.NoBrowser = c.noBrowser
 	a.AllowHTTPDefault = c.allowHTTP
+	if autoUpdateTrigger(command) {
+		defer func() {
+			if runErr == nil {
+				c.scheduleCLIUpdate(a)
+			}
+		}()
+	}
 	scanner := bufio.NewScanner(c.Stdin)
 	a.Prompt = func(prompt string) bool {
 		fmt.Fprintf(c.human, "%s？[y/N] ", prompt)

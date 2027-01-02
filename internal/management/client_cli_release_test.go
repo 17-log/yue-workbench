@@ -109,3 +109,50 @@ func TestV104A9RejectInvalidManifestsAndSymlinks(t *testing.T) {
 		check(file != manifest)
 	}
 }
+
+func TestCLIReleaseRolloutAndPause(t *testing.T) {
+	e := newCLIEnv(t)
+	_, m := setupV104Release(e)
+	write := func() { writeV104File(t, e.s.Config.CLIReleaseDir, "cli-release.json", []byte(j(m))) }
+	get := func() map[string]any { return v104Get(e.a2Env, e.token, linuxRelease) }
+	pct := 0
+	m.RolloutPercent = &pct
+	for _, code := range []string{"UPDATE_DEFERRED", "UPDATE_PAUSED"} {
+		m.Paused = code == "UPDATE_PAUSED"
+		write()
+		if got := get(); got["available"] != false || got["code"] != code || got["download_path"] != nil {
+			t.Fatal(got)
+		}
+		v104JSON(e.a2Env, "", "GET", linuxDownload, e.token, nil, 409, code)
+	}
+	m.Paused = false
+	for _, v := range []int{-1, 101} {
+		pct = v
+		write()
+		if got := get(); got["configured"] != false {
+			t.Fatal(got)
+		}
+	}
+	pct = 100
+	write()
+	if got := get(); got["available"] != true {
+		t.Fatal(got)
+	}
+	e.call("", "GET", linuxDownload, nil, 200, nil, "Authorization", "Bearer "+e.token)
+	// Raising the rollout threshold must never drop an existing member.
+	var eligible int
+	for i := range 200 {
+		id := Identity{Tenant: "tenant", Member: strconv.Itoa(i)}
+		pct = 30
+		if m.holdReason(id) == "" {
+			eligible++
+			pct = 50
+			if m.holdReason(id) != "" {
+				t.Fatal(id)
+			}
+		}
+	}
+	if eligible == 0 || eligible == 200 {
+		t.Fatalf("eligible: %d", eligible)
+	}
+}

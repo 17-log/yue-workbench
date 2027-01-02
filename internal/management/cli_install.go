@@ -80,7 +80,7 @@ func (s *Server) cliChecksums(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) publicCLIDownload(w http.ResponseWriter, r *http.Request) error {
 	for _, p := range publicCLIAssets {
 		if p.name == r.PathValue("asset") {
-			return s.downloadCLI(w, r, p.os, p.arch, p.name)
+			return s.downloadCLI(w, r, p.os, p.arch, p.name, nil)
 		}
 	}
 	return notFound
