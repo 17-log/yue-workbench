@@ -88,13 +88,13 @@ func TestB1RegistryDispatchDiscoverAndSchema(t *testing.T) {
 	for _, item := range cli["commands"].([]any) {
 		m := item.(cliObject)
 		name := fieldText(m, "name")
-		if entries[name] != nil || len(m) != 8 || m["aliases"] == nil || m["flags"] == nil || m["output_keys"] == nil {
+		if entries[name] != nil || len(m) != 9 || m["effects"] == nil || m["aliases"] == nil || m["flags"] == nil || m["output_keys"] == nil {
 			t.Fatal(m)
 		}
 		m["ok"] = true
 		entries[name] = m
 	}
-	for _, name := range strings.Split("help|version|gui|open-uri|auth login|auth status|auth logout|agent setup|whoami|discover|schema|update|skills search|skills show|skills list|skills local|skills install|skills sync|skills remove|skills resolve|skills push|budget|usage|connectors|doctor|status|diag|clients|sync|restore|import|cleanup|unlink|example", "|") {
+	for _, name := range strings.Split("setup|find|verify-connectors|tool list|tool schema|tool status|tool prepare|tool run|run|resume|result|help|version|gui|open-uri|auth login|auth status|auth logout|agent setup|whoami|discover|schema|update|skills search|skills show|skills list|skills local|skills install|skills sync|skills remove|skills resolve|skills push|budget|usage|connectors|doctor|status|diag|clients|sync|restore|import|cleanup|unlink|example", "|") {
 		if entries[name] == nil {
 			t.Fatal(name)
 		}

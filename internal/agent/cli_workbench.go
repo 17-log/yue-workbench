@@ -232,3 +232,46 @@ func (c *cliRunner) previewSync(ctx context.Context, a *Agent, clients []string,
 	fmt.Fprintln(c.human, "仅预览，未修改文件。")
 	return nil
 }
+
+// Describe conditional effects separately from the conservative write bit.
+// This metadata never grants a command permission to run unattended.
+func (cmd cliCommand) effects() cliObject {
+	e := cliObject{"source": "builtin", "platforms": []string{"linux", "macos", "windows"}}
+	switch cmd.Name {
+	case "update":
+		e["source"] = "portal"
+		e["read_only"] = []string{"--check", "--status", "--rollback", "--all"}
+		e["writes"] = cliObject{"--yes": "executable_and_receipt", "--rollback --yes": "restore_executable_and_disable_auto", "--auto on|off": "local_policy", "--auto run": "eligible_executable_and_receipt", "--all --yes": "executable_receipt_and_team_skills"}
+		e["interactive_confirmation"] = true
+	case "setup", "agent setup":
+		e["default"] = "local_preview"
+		e["--apply"] = "assistant_skill_and_read_rules"
+		e["device_authorization"] = cmd.Name == "setup"
+	case "sync":
+		e["--dry-run"] = "local_preview"
+		e["writes"] = []string{"model", "skills", "mcp_unless_disabled"}
+		e["--strict"] = "exit_3_on_partial_sync"
+	case "run", "tool run", "resume", "tool prepare", "result":
+		e["external_write"] = false
+		e["source"] = "local_file"
+		if cmd.Name != "result" {
+			e["--dingtalk-sheet"] = "explicit_read_only_range"
+		}
+		if cmd.Write {
+			e["writes"] = "local_receipt"
+		}
+		if cmd.Name == "run" || cmd.Name == "tool run" {
+			e["--dry-run"] = "local_preview"
+		}
+	case "find":
+		e["source"] = "builtin_and_portal"
+		e["--local"] = "builtin_only"
+	case "verify-connectors":
+		e["source"] = "portal_and_office_cli"
+		e["executes"] = "office_auth_status"
+	}
+	if autoUpdateTrigger(cmd.Name) {
+		e["background_update"] = "only_if_enabled_and_due"
+	}
+	return e
+}

@@ -8,6 +8,42 @@
 
 安装后运行 `yue version --json`。若找不到命令，请确认安装目录已加入 PATH，再打开新终端。
 
+## 从预览到第一次任务
+
+Windows 和 WSL 各装一份，分别登录。WSL 选择 Linux 文件。macOS 用 `uname -m` 区分 Apple Silicon 和 Intel。Windows 用户安装目录为 `%LOCALAPPDATA%\YUE\bin`，macOS 与 Linux 使用 `~/.local/bin`。升级前用 PowerShell 的 `Get-Command yue -All` 或终端的 `type -a yue` 检查是否存在多份程序。
+
+```sh
+yue setup --portal https://work.example.com --target cursor
+yue setup --portal https://work.example.com --target cursor --apply --json
+yue find "客户晨会" --compact
+```
+
+把示例地址换成自己的工作台。预览不会联网或写入配置。发起登录后请本人核对浏览器里的授权码，确认后执行返回的 `next_command`。看到 `status=configured` 表示接入完成。只需部分权限时，先按下节流程限权登录。
+
+未登录也能试用。用 UTF-8 保存下面两行为 `followups.csv`。
+
+```csv
+客户,跟进日期,下一步
+示例客户,2026-10-21,确认时间
+```
+
+```sh
+yue find --local
+yue run ke-hu-chen-hui --input followups.csv --dry-run
+yue run ke-hu-chen-hui --input followups.csv --date 2026-10-21 --draft
+yue result --json
+```
+
+输出为带来源的草稿，不会自动外发。`result` 默认仅查回执。用 `yue tool list` 查看周报、表格对账等本地工具，`yue tool schema ke-hu-chen-hui` 查看输入要求。指定钉钉表格需要另行安装并授权 dws。先用 `yue connectors` 检查配置，愿意执行本机办公 CLI 的登录查询时再运行 `yue verify-connectors`。具体文件能否读取取决于用户权限。
+
+同步模型前用 `yue sync --clients cursor --dry-run` 核对路径和范围。确认后用 `yue sync --clients cursor --strict`，无需同步 MCP 时两步都加 `--mcp=false`。部分失败返回退出码 3，检查各客户端的 `skill_sync_status`。
+
+## 升级独立 CLI
+
+请管理员先更新工作台和分发目录。旧版登录后依次运行 `yue update --check`、`yue update --yes`、`yue version`。已有签名信任根的安装需管理员提供匹配的签名清单。桌面应用使用相应安装包升级。
+
+1.3 及以后可选择 `yue update --auto on`。在常用查询成功后触发，通常每六小时最多检查一次。用 `yue update --status` 查回执，`yue update --auto off` 关闭。用 `yue update --rollback` 预览，有可验证备份时加 `--yes` 恢复程序并关闭自动更新。旧版更新器留下的备份没有可验证回执。脚本中可设置 `YUE_NO_AUTO_UPDATE=1` 阻止后台更新。
+
 ## 在浏览器授权
 
 把示例网址换成自己的工作台地址。请本人在浏览器完成授权，无需把密码或密钥交给 AI 助手。

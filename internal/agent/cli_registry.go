@@ -143,7 +143,7 @@ var cliCommands = []cliCommand{
 		},
 		Output: []string{"ok", "cli", "server"}},
 	{Name: "schema", Args: "<命令…>", Summary: "查看命令参数和输出字段", AgentSafe: true,
-		Output: []string{"ok", "name", "aliases", "args", "summary", "write", "agent_safe", "flags", "output_keys"}},
+		Output: []string{"ok", "name", "aliases", "args", "summary", "write", "agent_safe", "flags", "output_keys", "effects"}},
 	{Name: "update", Write: true, Summary: "检查、升级或回退命令行，管理自动更新",
 		Flags: func(fs *flag.FlagSet, f *commandFlags) {
 			fs.BoolVar(&f.check, "check", false, "只检查版本")
@@ -226,7 +226,7 @@ func (cmd cliCommand) flags() []cliFlagInfo {
 }
 
 func (cmd cliCommand) schema() cliObject {
-	return cliObject{"name": cmd.Name, "aliases": append([]string{}, cmd.Aliases...), "args": cmd.Args, "summary": cmd.Summary,
+	return cliObject{"effects": cmd.effects(), "name": cmd.Name, "aliases": append([]string{}, cmd.Aliases...), "args": cmd.Args, "summary": cmd.Summary,
 		"write": cmd.Write, "agent_safe": cmd.AgentSafe, "flags": cmd.flags(), "output_keys": append([]string{}, cmd.Output...)}
 }
 
