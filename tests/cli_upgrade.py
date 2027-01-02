@@ -100,6 +100,32 @@ def install(source, dest):
     dest.chmod(0o755)
 
 
+def first_task(yue, home, state):
+    """Exercise the installed client, including paths with spaces and UTF-8 data."""
+    plan = yue("setup", "--target", "cursor")
+    require(plan["status"] == "preview" and not plan["applied"], "setup preview changed files")
+    skill = home / ".cursor" / "skills" / "yue-workbench" / "SKILL.md"
+    require(not skill.exists(), "setup preview installed a skill")
+    configured = yue("setup", "--target", "cursor", "--apply")
+    require(configured["status"] == "configured" and skill.is_file(), "assistant setup failed")
+    require(not (home / ".cursor" / "mcp.json").exists(), "unexpected MCP changes")
+    catalog = yue("find", "客户晨会")
+    require(catalog["team_status"] == "ok" and any(r.get("source") == "builtin" for r in catalog["items"]),
+            "missing combined search results")
+    sample = home / "跟进 sample.csv"
+    args = ("run", "ke-hu-chen-hui", "--input", str(sample), "--request-id", "native-brief")
+    plan = yue(*args, "--dry-run")
+    receipts = state / "draft-receipts.json"
+    require(not plan["network"] and not plan["write"] and not receipts.exists(), "task preview had side effects")
+    sample.write_text("customer,due_date,next_action\nExample,2026-10-21,SampleNoteOnly\n", encoding="utf-8")
+    result = yue(*args, "--draft")
+    require(result["status"] == "completed" and result["sources"] == [sample.name], "draft source mismatch")
+    require("SampleNoteOnly" not in receipts.read_text(encoding="utf-8"), "receipt contains raw data")
+    require(yue("result", "native-brief")["status"] == "completed", "receipt lookup failed")
+    require(yue("resume", "native-brief", "--input", str(sample))["replayed"], "replay failed")
+    print("PASS assistant setup, combined discovery, local draft, receipt and replay", flush=True)
+
+
 def exercise(home, source, start, target, expected_sha, portal, password, auto):
     env = environment(home)
     exe = home / ("yue.exe" if os.name == "nt" else "yue")
@@ -157,6 +183,8 @@ def exercise(home, source, start, target, expected_sha, portal, password, auto):
                 "installed release mismatch")
         require(digest(Path(str(exe) + ".bak")) == before, "previous binary was not preserved")
         require(identity() == account, "identity changed on upgrade")
+        if not auto:
+            first_task(yue, home, state)
         if auto:
             require(not yue("update", "--rollback")["applied"] and digest(exe) == expected_sha,
                     "rollback preview wrote the executable")

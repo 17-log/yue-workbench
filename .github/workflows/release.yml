@@ -20,6 +20,7 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: yue-workbench-candidate
@@ -30,20 +31,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" \
-              release-dist/dist-community/* \
-              release-dist/dist-enterprise/* \
-              --repo "$GITHUB_REPOSITORY" \
-              --clobber
-          else
-            gh release create "$TAG" \
-              release-dist/dist-community/* \
-              release-dist/dist-enterprise/* \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "YUE AI Workbench $TAG" \
-              --generate-notes
+          (cd release-dist/dist-community && sha256sum -c SHA256SUMS.txt)
+          (cd release-dist/dist-enterprise && sha256sum -c SHA256SUMS-enterprise.txt)
+          notes=(--generate-notes)
+          if grep -Fxq "# YUE AI Workbench ${TAG#v}" docs/release-notes.md; then
+            notes=(--notes-file docs/release-notes.md)
           fi
+          gh release create "$TAG" --verify-tag \
+            release-dist/dist-community/* \
+            release-dist/dist-enterprise/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "YUE AI Workbench $TAG" \
+            "${notes[@]}"
 
   docker-publish:
     permissions:
