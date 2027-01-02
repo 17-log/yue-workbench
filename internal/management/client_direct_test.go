@@ -276,7 +276,7 @@ func TestClientDirectLoginBootstrapSkillsAndOneClickSetup(t *testing.T) {
 	_ = json.NewDecoder(bootResp.Body).Decode(&boot)
 	bootResp.Body.Close()
 
-	if boot.ServerVersion != protocol.Version || boot.Tenant.Name != "直连测试企业" || boot.User.Username != "alice" || boot.Key.ID != login2.KeyID ||
+	if boot.ServerVersion != protocol.ProductVersion || boot.Tenant.Name != "直连测试企业" || boot.User.Username != "alice" || boot.Key.ID != login2.KeyID ||
 		boot.Quota.Unlimited || boot.Quota.BudgetMicroCNY != 200_000_000 || boot.Quota.RemainingMicroCNY != 200_000_000 ||
 		boot.DefaultModel != "demo-work" || len(boot.Models) != 2 || boot.SkillsCount < 1 {
 		t.Fatalf("unexpected bootstrap payload: %+v", boot)

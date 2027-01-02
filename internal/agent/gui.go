@@ -313,7 +313,7 @@ func (g *LocalGUI) buildStatePayload(ctx context.Context) map[string]any {
 	pre := g.agent.Precheck(ctx)
 
 	payload := map[string]any{
-		"version":            protocol.Version,
+		"version":            protocol.ProductVersion,
 		"platform_os":        runtime.GOOS,
 		"state_dir":          g.agent.Dir,
 		"allow_http_default": g.agent.AllowHTTPDefault,

@@ -12,7 +12,11 @@ import (
 	"time"
 )
 
+// Version is the legacy deployment protocol revision, also used by signed deployment plans.
 const Version = "1.0.0"
+
+// ProductVersion identifies the shipped server, CLI and desktop applications.
+const ProductVersion = "1.3.0"
 const Codex = "0.172.0"
 const Adapter = "codex-local-skills"
 

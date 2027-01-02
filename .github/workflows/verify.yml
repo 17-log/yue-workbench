@@ -2,6 +2,8 @@ name: Verify Workbench
 
 on:
   push:
+    branches: ["**"]
+  workflow_call:
   pull_request:
   workflow_dispatch:
 
@@ -137,13 +139,45 @@ jobs:
                   subprocess.run(args, cwd=ctx, env=env, check=True)
           print("Simulated Docker build context compiled yue-server (community + enterprise) and yue cleanly.")
           PY
-      - run: ./packaging/build.sh
-      - run: sha256sum -c SHA256SUMS.txt
-        working-directory: dist
+      - run: go test -tags enterprise ./internal/edition/...
+      - name: Build Community Edition cross-platform packages
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export YUE_CLI_VERSION="${GITHUB_REF_NAME#v}"; fi
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          ./packaging/build.sh --edition community --output-dir dist-community
+          (cd dist-community && sha256sum -c SHA256SUMS.txt)
+          dist-community/yue-linux-x64 version --json | python3 -c '
+          import json, os, sys
+          version = json.load(open("dist-community/cli-release.json"))["version"]
+          assert json.load(sys.stdin)["version"] == version
+          assert version == os.environ.get("YUE_CLI_VERSION", version).removeprefix("v")'
+      - name: Build Linux arm64 server binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -o dist-community/yue-server-linux-arm64 ./cmd/yue-server
+          (cd dist-community && rm -f SHA256SUMS.txt && sha256sum -- * > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Build Enterprise server binaries (linux/amd64 & linux/arm64)
+        run: |
+          mkdir -p dist-enterprise
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -tags enterprise -o dist-enterprise/yue-server-enterprise-linux-amd64 ./cmd/yue-server
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -tags enterprise -o dist-enterprise/yue-server-enterprise-linux-arm64 ./cmd/yue-server
+          (cd dist-enterprise && rm -f SHA256SUMS-enterprise.txt && sha256sum -- * > SHA256SUMS-enterprise.tmp && mv SHA256SUMS-enterprise.tmp SHA256SUMS-enterprise.txt && sha256sum -c SHA256SUMS-enterprise.txt)
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
           name: yue-workbench-candidate
-          path: dist/
+          path: |
+            dist-community/
+            dist-enterprise/
+
+  image-smoke:
+    needs: packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: yue-workbench-candidate
+          path: release-dist
+      - run: bash packaging/check-image.sh release-dist
 
   postgres:
     runs-on: ubuntu-latest
@@ -166,7 +200,6 @@ jobs:
           YUE_TEST_POSTGRES_URL: postgres://yue_test:local_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/yue_test?sslmode=disable
 
   macos-native:
-    if: github.event_name == 'workflow_dispatch'
     needs: packages
     timeout-minutes: 20
     strategy:
@@ -187,7 +220,10 @@ jobs:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: yue-workbench-candidate
-          path: dist
+          path: release-dist
+      - name: Select community build
+        shell: bash
+        run: mv release-dist/dist-community dist
       - name: Run native deployment and Keychain smoke
         shell: bash
         run: |
@@ -209,7 +245,6 @@ jobs:
             --state-parent "$RUNNER_TEMP"
 
   windows-native:
-    if: github.event_name == 'workflow_dispatch'
     needs: packages
     runs-on: windows-2025
     timeout-minutes: 20
@@ -218,7 +253,10 @@ jobs:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: yue-workbench-candidate
-          path: dist
+          path: release-dist
+      - name: Select community build
+        shell: bash
+        run: mv release-dist/dist-community dist
       - name: Check installer and run native smoke
         shell: pwsh
         run: |

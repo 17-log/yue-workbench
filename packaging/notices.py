@@ -13,8 +13,8 @@ sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
 def read_version() -> str:
     src = Path("protocol/protocol.go").read_text(encoding="utf-8")
-    m = re.search(r'const\s+Version\s*=\s*"([^"]+)"', src)
-    return m.group(1) if m else "1.0.0"
+    m = re.search(r'const\s+ProductVersion\s*=\s*"([^"]+)"', src)
+    return m.group(1) if m else sys.exit("ProductVersion missing")
 
 
 modules = set()

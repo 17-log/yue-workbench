@@ -328,7 +328,7 @@ func (a *Agent) callAccept(ctx context.Context, method, path, token, accept stri
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("X-YUE-Client-Version", protocol.Version)
+	req.Header.Set("X-YUE-Client-Version", clientVersion())
 	req.Header.Set("Accept", accept)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

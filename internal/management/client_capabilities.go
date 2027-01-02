@@ -21,7 +21,7 @@ func init() {
 
 func (s *Server) clientCapabilities(w http.ResponseWriter, r *http.Request, ac clientAuthContext) error {
 	out := map[string]any{
-		"ok": true, "api_version": 1, "server_version": protocol.Version,
+		"ok": true, "api_version": 1, "server_version": protocol.ProductVersion, "deployment_protocol_version": protocol.Version,
 		"features":  map[string]bool{"scoped_tokens": true, "device_login": true, "cli_release": true},
 		"scopes":    map[string]any{"catalog": clientScopeCatalog, "effective": ac.Scopes, "role_ceiling": scopeCeiling(ac.Role), "scope_mode": ac.ScopeMode},
 		"endpoints": clientEndpoints, "cli": s.cliVersionInfo(r),

@@ -453,7 +453,7 @@ func (s *Server) clientDirectBootstrap(w http.ResponseWriter, r *http.Request, a
 	models, defaultModel := s.buildClientDirectModels(ctx, ac.Tenant, registered, grants.Effective, ac.permitsKeyModel)
 
 	out := map[string]any{
-		"server_version": protocol.Version,
+		"server_version": protocol.ProductVersion, "deployment_protocol_version": protocol.Version,
 		"tenant": clientDirectTenantView{
 			ID:   ac.Tenant,
 			Name: ac.TenantName,

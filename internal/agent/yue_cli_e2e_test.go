@@ -357,12 +357,12 @@ func TestYueCLIE2E(t *testing.T) {
 	}
 
 	doctorOut := runYueJSON(0, "doctor", "--json")
-	if server, _ := doctorOut["server"].(map[string]any); server["server_version"] != protocol.Version {
-		t.Fatalf("doctor server.server_version = %v, want %s", server["server_version"], protocol.Version)
+	if server, _ := doctorOut["server"].(map[string]any); server["server_version"] != protocol.ProductVersion {
+		t.Fatalf("doctor server.server_version = %v, want %s", server["server_version"], protocol.ProductVersion)
 	}
 	statusOut := runYueJSON(0, "status", "--json")
-	if session, _ := statusOut["session"].(map[string]any); session["server_version"] != protocol.Version {
-		t.Fatalf("status session.server_version = %v, want %s", session["server_version"], protocol.Version)
+	if session, _ := statusOut["session"].(map[string]any); session["server_version"] != protocol.ProductVersion {
+		t.Fatalf("status session.server_version = %v, want %s", session["server_version"], protocol.ProductVersion)
 	}
 	if doctorOut["ok"] != true || doctorOut["healthy"] != true {
 		t.Fatalf("expected healthy doctor output, got %+v", doctorOut)

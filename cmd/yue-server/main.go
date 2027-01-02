@@ -469,7 +469,7 @@ func run() error {
 			shutdownDone <- nil
 		}
 	}()
-	log.Printf("YUE %s · edition=%s · billing=%s · %s · %s", protocol.Version, caps.Edition, effectiveBillingMode, *mode, *public)
+	log.Printf("YUE %s · edition=%s · billing=%s · %s · %s", protocol.ProductVersion, caps.Edition, effectiveBillingMode, *mode, *public)
 	if effectiveSelfHosted {
 		log.Print("YUE community/self-hosted mode is active")
 	}

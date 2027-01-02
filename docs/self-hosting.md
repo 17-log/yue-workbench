@@ -1,4 +1,4 @@
-# YUE AI 工作台 — 自部署与分发指南（v1.0.0）
+# YUE AI 工作台 — 自部署与分发指南（v1.3.0）
 
 本文说明如何以**开源社区版（`community`）**或**企业版（`enterprise`）**将 YUE 自部署在自有服务器（Docker 或单机二进制），自由接入任意大模型（OpenAI、Anthropic Claude、DeepSeek、通义千问百炼、Gemini、本地 Ollama / vLLM / SGLang、New API / LiteLLM / Sub2API），以及如何通过**网页端个人 API Key (`yue_sk_...`) 六端一键配置**或**统一通用安装包 + 一键分发包**让 Windows、macOS、Linux 成员 30 秒接入。
 

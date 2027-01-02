@@ -5,70 +5,24 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
-    inputs:
-      edition:
-        description: "Edition to build (community or enterprise)"
-        default: "community"
-        type: choice
-        options:
-          - community
-          - enterprise
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
-  build-artifacts:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: go.mod
-      - name: Install NSIS
-        run: sudo apt-get update && sudo apt-get install -y nsis
-      - name: Run unit tests & vet
-        run: |
-          go vet ./...
-          go test ./internal/edition/... ./protocol/... ./cmd/...
-          go test -tags enterprise ./internal/edition/...
-      - name: Build Community Edition cross-platform packages
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then export YUE_CLI_VERSION="${GITHUB_REF_NAME#v}"; fi
-          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-          ./packaging/build.sh --edition community --output-dir dist-community
-          (cd dist-community && sha256sum -c SHA256SUMS.txt)
-          dist-community/yue-linux-x64 version --json | python3 -c '
-          import json, os, sys
-          version = json.load(open("dist-community/cli-release.json"))["version"]
-          assert json.load(sys.stdin)["version"] == version
-          assert version == os.environ.get("YUE_CLI_VERSION", version).removeprefix("v")'
-      - name: Build Linux arm64 server binary
-        run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -o dist-community/yue-server-linux-arm64 ./cmd/yue-server
-          (cd dist-community && rm -f SHA256SUMS.txt && sha256sum -- * > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
-      - name: Build Enterprise server binaries (linux/amd64 & linux/arm64)
-        run: |
-          mkdir -p dist-enterprise
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -tags enterprise -o dist-enterprise/yue-server-enterprise-linux-amd64 ./cmd/yue-server
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -tags enterprise -o dist-enterprise/yue-server-enterprise-linux-arm64 ./cmd/yue-server
-          (cd dist-enterprise && rm -f SHA256SUMS-enterprise.txt && sha256sum -- * > SHA256SUMS-enterprise.tmp && mv SHA256SUMS-enterprise.tmp SHA256SUMS-enterprise.txt && sha256sum -c SHA256SUMS-enterprise.txt)
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: release-dist
-          path: |
-            dist-community/
-            dist-enterprise/
+  verify:
+    uses: ./.github/workflows/verify.yml
 
   publish-github-release:
+    permissions:
+      contents: write
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-artifacts
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: release-dist
+          name: yue-workbench-candidate
           path: release-dist
       - name: Publish GitHub Release
         env:
@@ -92,8 +46,11 @@ jobs:
           fi
 
   docker-publish:
+    permissions:
+      contents: read
+      packages: write
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-artifacts
+    needs: verify
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -101,6 +58,11 @@ jobs:
         edition: [community, enterprise]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: yue-workbench-candidate
+          path: release-dist
+      - run: python3 packaging/stage-image.py release-dist image-context ${{ matrix.edition }}
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -122,7 +84,8 @@ jobs:
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: image-context
+          file: packaging/Dockerfile.release
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

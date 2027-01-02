@@ -16,7 +16,7 @@ import (
 
 var buildVersion string
 
-func clientVersion() string { return cmp.Or(buildVersion, protocol.Version) }
+func clientVersion() string { return cmp.Or(buildVersion, protocol.ProductVersion) }
 
 func cliPlatform() (string, string) {
 	osName, arch := runtime.GOOS, runtime.GOARCH

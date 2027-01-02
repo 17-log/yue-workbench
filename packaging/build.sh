@@ -94,7 +94,11 @@ mkdir -p "$stage"
 
 export CGO_ENABLED=0
 python_bin="${YUE_PYTHON:-python3}"
-yue_version="$("$python_bin" -c 'import re, pathlib; m=re.search(r"const\s+Version\s*=\s*\"([^\"]+)\"", pathlib.Path("protocol/protocol.go").read_text(encoding="utf-8")); print(m.group(1) if m else "1.0.0")')"
+yue_version="$("$python_bin" -c 'import re, pathlib, sys; m=re.search(r"const\s+ProductVersion\s*=\s*\"([^\"]+)\"", pathlib.Path("protocol/protocol.go").read_text(encoding="utf-8")); print(m.group(1) if m else sys.exit("ProductVersion missing"))')"
+if [[ -n "${YUE_CLI_VERSION:-}" && "$YUE_CLI_VERSION" != "$yue_version" ]]; then
+  echo "YUE_CLI_VERSION must match ProductVersion ($yue_version)" >&2
+  exit 2
+fi
 server_tags=()
 if [[ "$edition" == "enterprise" ]]; then
   server_tags=(-tags enterprise)

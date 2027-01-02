@@ -102,7 +102,7 @@ func TestLocalBridgePingOriginGuardsAndSkillInstall(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &pingBefore); err != nil {
 		t.Fatal(err)
 	}
-	if !pingBefore.OK || pingBefore.Version != protocol.Version || pingBefore.LoggedIn || len(pingBefore.Targets) != 6 {
+	if !pingBefore.OK || pingBefore.Version != protocol.ProductVersion || pingBefore.LoggedIn || len(pingBefore.Targets) != 6 {
 		t.Fatalf("unexpected pre-login ping: %+v", pingBefore)
 	}
 

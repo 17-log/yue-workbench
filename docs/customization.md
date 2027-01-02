@@ -29,7 +29,7 @@ Compose 首次初始化按 `YUE_SEED_SKILLS` 选择示例技能，默认 `zh`，
 Docker 镜像在 `/opt/yue/cli-release` 内置 Linux x64 和 arm64 版本。
 启动后访问 `/cli-install.md` 查看安装步骤，文件由 `/downloads/cli/*` 提供。参阅[命令行指南](cli-guide.md)。
 
-要替换为多平台签名包，各平台打包时统一设置 `YUE_CLI_VERSION=1.0.6`。
+要替换为多平台签名包，各平台打包时统一设置 `YUE_CLI_VERSION=1.3.0`。
 使用相同源码版本和信任根的 Windows、macOS 正式构建目录。没有 Linux 包时可省略 `--linux linux`。
 在离线 Linux 签名环境执行以下命令，输出目录必须尚未创建。
 

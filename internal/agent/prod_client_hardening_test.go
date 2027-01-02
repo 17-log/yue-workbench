@@ -53,7 +53,7 @@ func hardeningFixture(t *testing.T) (*cliFixture, *hardeningPortal) {
 	makeAgentHTTPClient = func() *http.Client {
 		return &http.Client{Transport: handlerTransport{http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			path := r.URL.Path
-			if r.Header.Get("X-YUE-Client-Version") != protocol.Version {
+			if r.Header.Get("X-YUE-Client-Version") != protocol.ProductVersion {
 				t.Errorf("%s missing client version", path)
 			}
 			p.seen[path]++

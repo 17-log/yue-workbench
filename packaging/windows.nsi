@@ -15,7 +15,7 @@ SetCompressor /SOLID lzma
   !uninstfinalize 'powershell.exe -NoProfile -NonInteractive -File "${YUE_WINDOWS_AUTHENTICODE_PS}" -Action Sign -Path "%1"' = 0
 !endif
 !ifndef YUE_VERSION
-  !define YUE_VERSION "1.0.0"
+  !define YUE_VERSION "1.3.0"
 !endif
 VIProductVersion "${YUE_VERSION}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "YUE AI Workbench"

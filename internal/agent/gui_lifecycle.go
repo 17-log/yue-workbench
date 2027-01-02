@@ -286,6 +286,6 @@ func (a *Agent) Diagnostics(ctx context.Context) (Diagnostics, error) {
 	if running && s.BridgeURL != "" {
 		bridge = BridgeStatus{Enabled: true, Listening: true, URL: s.BridgeURL, Addr: strings.TrimPrefix(s.BridgeURL, "http://")}
 	}
-	return Diagnostics{Version: protocol.Version, GatewayProbe: a.DirectProbeGateway(ctx), Clients: overview.Clients,
+	return Diagnostics{Version: protocol.ProductVersion, GatewayProbe: a.DirectProbeGateway(ctx), Clients: overview.Clients,
 		Connectors: g.probeLocalConnectors(ctx), GUIRunning: running, Bridge: bridge, PrecheckSummary: a.Precheck(ctx).Summary()}, nil
 }

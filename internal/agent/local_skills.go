@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/17-log/yue-workbench/internal/skillpack"
-	"github.com/17-log/yue-workbench/protocol"
 )
 
 // LocalDiscoveredSkill describes a skill folder discovered locally across
@@ -310,7 +309,7 @@ func (a *Agent) DirectPushLocalSkill(ctx context.Context, pathOrSlug string, opt
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("X-YUE-Client-Version", protocol.Version)
+	req.Header.Set("X-YUE-Client-Version", clientVersion())
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := a.httpClient().Do(req)

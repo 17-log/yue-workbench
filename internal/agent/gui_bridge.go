@@ -320,7 +320,7 @@ func (b *LocalBridge) handleBridgePing(w http.ResponseWriter, r *http.Request) {
 		"pair_pending":     b.agent.pairing.origin() != "",
 		"local_connectors": connectors,
 		"installed_skills": installed,
-		"version":          protocol.Version,
+		"version":          protocol.ProductVersion,
 		"logged_in":        loggedIn,
 		"server_url":       serverURL,
 		"tenant_name":      label(tenantName),
