@@ -1,6 +1,6 @@
 # 本地工具与任务恢复
 
-`yue` 内置三个离线工具。可以在未登录工作台时运行，无需模型密钥或办公账号。它们按固定规则把你选择的材料整理为带行号的草稿，不会向外发送、改写输入文件或执行技能中的脚本。团队技能仍可通过 `yue skills search` 和 `yue skills show` 交给助手解读。
+`yue` 内置三个默认离线的工具。可以在未登录工作台时运行，无需模型密钥或办公账号。它们按固定规则把你选择的材料整理为带行号的草稿，不发送草稿、改写输入文件或执行技能中的脚本。只有明确选择钉钉工作表时才用官方 dws 联网读取。团队技能仍可通过 `yue skills search` 和 `yue skills show` 交给助手解读。
 
 ## 第一次生成客户晨会草稿
 
@@ -32,6 +32,27 @@ yue result brief-01 --input followups.csv --json
 ```
 
 示例甲进入今日到期，示例乙进入逾期，示例丙进入待核实。日期格式为 `YYYY-MM-DD`。同名客户保留每条记录并提示核对。日期按跟进日分组，工具不会根据自由文本推测客户是否已经完成跟进。至少需提供客户列和跟进日期、进展、下一步或风险中的一列。英文表头可用 `customer,due_date,status,next_action,owner,risk`。
+
+## 可选来源 · 钉钉在线电子表格
+
+仅客户晨会支持这一来源。先安装支持 [`sheet +read`](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli/blob/main/skills/multi/dingtalk-misc/references/sheet/sheet-read-data.md) 的官方 dws，并自行完成个人账号授权。核对当前账号能读取所选表格。这里的工作表指普通在线电子表格，AI 表格暂不支持。文档和工作表使用 ID，仅允许英文字母、数字、短横线及下划线，首字符须为字母或数字。不要传链接、密钥或工作表标题。
+
+将 NODE_ID、SHEET_ID 和范围替换为自己选择的目标。下列两条命令分别为预览和执行。
+
+```sh
+yue run ke-hu-chen-hui --dingtalk-sheet NODE_ID --sheet-id SHEET_ID --range B6:G20 --dry-run
+yue run ke-hu-chen-hui --dingtalk-sheet NODE_ID --sheet-id SHEET_ID --range B6:G20 --draft --request-id brief-02
+```
+
+- 预览不查找或执行 dws，也不创建回执。`network=false` 说明本次没有联网，`execution_network=true` 表示正式运行要联网。
+- 执行时只调用一次 `dws sheet +read`，请求格式化值。不会自动登录、扫描其他表、写入原表或发消息。当前 dws 的授权和网络策略由官方 CLI 管理。
+- 第一行应有不重复的非空表头，下面至少一条非空记录。按前面的 CSV 列名准备数据。使用明确的矩形范围，最多 30,000 格、256 列、5,000 行数据。日期显示为 `YYYY-MM-DD` 才自动分组。行号沿用钉钉的原始坐标。
+- 仅接受完整且坐标一致的结果，截断、嵌套值、格式不符、超时或权限不足时停止。可核对授权、选择更精确的范围，或换一个请求编号改用本地 CSV。
+- `yue result brief-02` 只读取本地摘要。回执用摘要校验所选来源和数据，未保存原始表格、文档 ID 或工作表 ID。要恢复或重新生成时显式重读同一范围，内容已变化则使用新的请求编号。
+
+```sh
+yue resume brief-02 --dingtalk-sheet NODE_ID --sheet-id SHEET_ID --range B6:G20
+```
 
 ## 周报及表格对账
 

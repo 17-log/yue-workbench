@@ -32,7 +32,7 @@ type localDraft struct {
 }
 
 var draftTools = []draftTool{
-	{"ke-hu-chen-hui", "客户晨会", "按日期整理跟进、逾期和待核实项", "UTF-8 CSV，客户、跟进日期、进展、下一步、负责人、风险。至少含客户列及一列跟进信息。",
+	{"ke-hu-chen-hui", "客户晨会", "按日期整理跟进、逾期和待核实项", "UTF-8 CSV，客户、跟进日期、进展、下一步、负责人、风险。至少含客户列及一列跟进信息。也可显式选择钉钉工作表。",
 		"yue run ke-hu-chen-hui --input followups.csv --draft", morningDraft},
 	{"weekly-report", "周报汇总", "按明确标签整理本周成果、进展、风险和计划", "UTF-8 文本或 Markdown，每行一项，可用已完成、进行中、风险、下周计划等前缀。",
 		"yue run weekly-report --input notes.md --draft", weeklyDraft},
@@ -41,7 +41,11 @@ var draftTools = []draftTool{
 }
 
 func (t draftTool) info() cliObject {
-	return cliObject{"slug": t.slug, "name": t.name, "summary": t.summary, "source": "builtin", "input": t.input, "network": false, "write": true, "writes": "local_receipt", "external_write": false}
+	info := cliObject{"slug": t.slug, "name": t.name, "summary": t.summary, "source": "builtin", "input": t.input, "network": false, "write": true, "writes": "local_receipt", "external_write": false}
+	if t.slug == "ke-hu-chen-hui" {
+		info["optional_source"] = cliObject{"name": "dingtalk_sheet", "network": true, "read_only": true, "requires": "dws sheet +read", "args": sheetSelectorHint}
+	}
+	return info
 }
 
 func taskCatalog(query string) []cliObject {
@@ -65,6 +69,7 @@ func lookupTask(slug string) (draftTool, bool) {
 }
 
 type taskFlags struct {
+	dingNode, dingID, dingRange              string
 	taskInput, taskAgainst, taskID, taskDate string
 	taskDryRun, taskDraft                    bool
 }
@@ -76,8 +81,15 @@ func taskInputFlags(fs *flag.FlagSet, f *commandFlags) {
 	fs.StringVar(&f.taskID, "request-id", "", "本地请求编号，请勿使用敏感信息")
 }
 
-func taskRunFlags(fs *flag.FlagSet, f *commandFlags) {
+func taskSourceFlags(fs *flag.FlagSet, f *commandFlags) {
 	taskInputFlags(fs, f)
+	fs.StringVar(&f.dingNode, "dingtalk-sheet", "", "晨会可选钉钉文档 ID，显式使用 dws 联网只读")
+	fs.StringVar(&f.dingID, "sheet-id", "", "钉钉工作表 ID")
+	fs.StringVar(&f.dingRange, "range", "", "含表头的钉钉范围，如 A1:D20")
+}
+
+func taskRunFlags(fs *flag.FlagSet, f *commandFlags) {
+	taskSourceFlags(fs, f)
 	fs.BoolVar(&f.taskDryRun, "dry-run", false, "仅预览，不读文件内容或保存记录")
 	fs.BoolVar(&f.taskDraft, "draft", true, "生成本地草稿（默认），不会外发")
 	fs.StringVar(&f.taskDate, "date", "", "草稿日期 YYYY-MM-DD，默认本地当天")
@@ -89,10 +101,10 @@ func taskCommands() []cliCommand {
 		{Name: "tool list", Aliases: []string{"tool ls"}, Args: "[关键词…]", Summary: "列出本地工具", Output: []string{"ok", "total", "items"}},
 		{Name: "tool schema", Args: "<slug>", Summary: "查看工具参数", Output: []string{"ok", "tool", "flags", "example", "max_bytes"}},
 		{Name: "tool status", Args: "[slug]", Summary: "检查工具可用性", Output: []string{"ok", "total", "items"}},
-		{Name: "tool prepare", Args: "<slug>", Summary: "预览本地任务", Flags: taskRunFlags, Output: []string{"ok", "slug", "status", "input", "against", "network", "write", "next", "next_args"}},
+		{Name: "tool prepare", Args: "<slug>", Summary: "预览草稿任务", Flags: taskRunFlags, Output: []string{"ok", "slug", "status", "input", "against", "network", "write", "next", "next_args", "source", "execution_network"}},
 		{Name: "tool run", Args: "<slug>", Summary: "运行本地工具", Write: true, Flags: taskRunFlags, Output: out},
 		{Name: "run", Args: "<slug>", Summary: "生成本地草稿", Write: true, Flags: taskRunFlags, Output: out},
-		{Name: "resume", Args: "[request-id]", Summary: "恢复本地任务", Write: true, Flags: taskInputFlags, Output: out},
+		{Name: "resume", Args: "[request-id]", Summary: "恢复草稿任务", Write: true, Flags: taskSourceFlags, Output: out},
 		{Name: "result", Args: "[request-id]", Summary: "查看本地结果", Flags: taskInputFlags, Output: out},
 	}
 }
@@ -125,7 +137,7 @@ func (c *cliRunner) executeTask(ctx context.Context, a *Agent, cmd string, pos [
 			fmt.Fprintf(c.human, "%s  %s  %s\n", row["slug"], row["name"], row["summary"])
 		}
 		if cmd == "tool status" {
-			fmt.Fprintln(c.human, "内置工具可离线使用，未检查输入文件或办公账号。")
+			fmt.Fprintln(c.human, "默认离线使用。未检查输入文件或办公账号。")
 		}
 		if len(rows) == 0 {
 			fmt.Fprintln(c.human, "未找到匹配的内置工具。")
@@ -154,9 +166,18 @@ func (c *cliRunner) executeTask(ctx context.Context, a *Agent, cmd string, pos [
 	if cmd == "tool schema" {
 		fs := flag.NewFlagSet("run", flag.ContinueOnError)
 		taskRunFlags(fs, &commandFlags{})
-		c.result = cliObject{"ok": true, "tool": t.info(), "flags": describeFlags(fs), "example": t.example, "max_bytes": maxTaskBytes}
+		flags := slices.DeleteFunc(describeFlags(fs), func(flag cliFlagInfo) bool {
+			switch flag.Name {
+			case "against":
+				return t.slug != "sheet-reconcile"
+			case "dingtalk-sheet", "sheet-id", "range":
+				return t.slug != "ke-hu-chen-hui"
+			}
+			return false
+		})
+		c.result = cliObject{"ok": true, "tool": t.info(), "flags": flags, "example": t.example, "max_bytes": maxTaskBytes}
 		fmt.Fprintf(c.human, "%s（%s）\n%s\n%s\n%s\n", t.name, t.slug, t.summary, t.input, t.example)
-		for _, flag := range describeFlags(fs) {
+		for _, flag := range flags {
 			fmt.Fprintf(c.human, "  --%s  %s\n", flag.Name, flag.Usage)
 		}
 		return nil
@@ -173,8 +194,19 @@ func (c *cliRunner) executeTask(ctx context.Context, a *Agent, cmd string, pos [
 		return taskFailure("TASK_ARGUMENT_INVALID", "仅对账工具支持 --against", "运行 yue tool schema "+t.slug+" 查看参数。")
 	}
 	if cmd == "tool prepare" || f.taskDryRun {
+		sheet, err := f.dingSource()
+		if err != nil {
+			return err
+		}
 		if f.taskID != "" && !taskIDPattern.MatchString(f.taskID) {
 			return invalidTaskID()
+		}
+		if sheet.node != "" {
+			if t.slug != "ke-hu-chen-hui" {
+				return sheetToolError()
+			}
+			c.previewSheet(t, sheet)
+			return nil
 		}
 		status := "planned"
 		next := "核对文件后使用 yue run 执行，移除 --dry-run。"
@@ -223,13 +255,14 @@ func invalidTaskID() error {
 // Replay requires the user to supply the original inputs. The CLI writer lock
 // serializes mutations, and atomic replacement keeps results readable on a crash.
 type draftReceipt struct {
-	ID      string         `json:"request_id"`
-	Slug    string         `json:"slug"`
-	Date    string         `json:"date"`
-	Status  string         `json:"status"`
-	Digest  string         `json:"digest,omitempty"`
-	Counts  map[string]int `json:"counts,omitempty"`
-	Failure string         `json:"failure,omitempty"`
+	ID        string         `json:"request_id"`
+	Slug      string         `json:"slug"`
+	Date      string         `json:"date"`
+	Status    string         `json:"status"`
+	Digest    string         `json:"digest,omitempty"`
+	Counts    map[string]int `json:"counts,omitempty"`
+	SheetHash string         `json:"sheet_hash,omitempty"`
+	Failure   string         `json:"failure,omitempty"`
 }
 
 func taskStateError() error {
@@ -252,6 +285,7 @@ func loadReceipts(path string) ([]draftReceipt, error) {
 		_, known := lookupTask(r.Slug)
 		_, dateErr := time.Parse(time.DateOnly, r.Date)
 		if !known || !taskIDPattern.MatchString(r.ID) || dateErr != nil ||
+			r.SheetHash != "" && (r.Slug != "ke-hu-chen-hui" || !protocol.IsSHA256(r.SheetHash)) ||
 			!slices.Contains([]string{"running", "completed", "failed"}, r.Status) ||
 			(r.Status == "completed" || r.Digest != "") && !protocol.IsSHA256(r.Digest) {
 			return nil, taskStateError()
@@ -313,6 +347,22 @@ func (c *cliRunner) runDraft(ctx context.Context, a *Agent, cmd string, t draftT
 	} else if existing {
 		return taskFailure("TASK_NOT_FOUND", "没有找到本地任务记录", "运行 yue tool list 查看可执行工具，或核对编号及状态目录。")
 	}
+	sheet, err := f.dingSource()
+	if err != nil {
+		return err
+	}
+	if sheet.node != "" && rec.Slug != "ke-hu-chen-hui" {
+		return sheetToolError()
+	}
+	if i < 0 {
+		rec.SheetHash = sheet.fingerprint()
+	}
+	if rec.SheetHash != sheet.fingerprint() && (cmd != "result" || f.taskInput != "") {
+		if cmd == "resume" && sheet.node == "" {
+			return taskFailure("TASK_SHEET_REQUIRED", "恢复钉钉任务需要重新指定同一范围", "请提供 "+sheetSelectorHint+"。")
+		}
+		return conflict
+	}
 	if rec.Date == "" {
 		rec.Date = time.Now().Format(time.DateOnly)
 	}
@@ -320,9 +370,14 @@ func (c *cliRunner) runDraft(ctx context.Context, a *Agent, cmd string, t draftT
 		return taskFailure("TASK_ARGUMENT_INVALID", "仅在对账时随 --input 使用 --against", "运行 yue tool schema sheet-reconcile 查看示例。")
 	}
 	out := cliObject{"ok": true, "slug": rec.Slug, "request_id": rec.ID, "date": rec.Date, "status": rec.Status, "counts": rec.Counts, "replayed": false}
+	inputHint := "--input <文件>"
+	if rec.SheetHash != "" {
+		inputHint = sheetSelectorHint
+		out["source"] = "dingtalk_sheet"
+	}
 	if cmd == "result" && (f.taskInput == "" || rec.Status != "completed") {
-		action := "yue resume " + rec.ID + " --input <文件>"
-		if rec.Status == "completed" {
+		action := "yue resume " + rec.ID + " " + inputHint
+		if rec.Status == "completed" && rec.SheetHash == "" {
 			action = "yue result " + rec.ID + " --input <原文件>"
 		}
 		if rec.Failure != "" {
@@ -340,11 +395,11 @@ func (c *cliRunner) runDraft(ctx context.Context, a *Agent, cmd string, t draftT
 		fmt.Fprintln(c.human, action)
 		return nil
 	}
-	if f.taskInput == "" {
+	if f.taskInput == "" && sheet.node == "" {
 		return taskFailure("TASK_INPUT_REQUIRED", "需要指定本地文件", "请添加 --input <文件>。输入格式见 yue tool schema "+t.slug+"。")
 	}
 	if i >= 0 && rec.Status != "completed" && cmd != "resume" {
-		return cliCodeError{ExitCode: 3, Code: "TASK_RESUME_REQUIRED", Message: "请求编号已有未完成的任务", Hint: "运行 yue resume " + rec.ID + " --input <文件> 继续。"}
+		return cliCodeError{ExitCode: 3, Code: "TASK_RESUME_REQUIRED", Message: "请求编号已有未完成的任务", Hint: "运行 yue resume " + rec.ID + " " + inputHint + " 继续。"}
 	}
 	replay := rec.Status == "completed"
 	save := func() error {
@@ -372,23 +427,33 @@ func (c *cliRunner) runDraft(ctx context.Context, a *Agent, cmd string, t draftT
 		if e := save(); e != nil {
 			return e
 		}
-		ce.Hint += " 继续任务请运行 yue resume " + rec.ID + " --input <文件>。"
+		ce.Hint += " 继续任务请运行 yue resume " + rec.ID + " " + inputHint + "。"
 		ce.Extra = cliObject{"request_id": rec.ID, "status": "failed", "slug": rec.Slug}
 		return ce
 	}
-	src, err := taskInput(f.taskInput)
-	if err != nil {
-		return fail(err)
-	}
-	var other []byte
-	if f.taskAgainst != "" {
-		other, err = taskInput(f.taskAgainst)
+	var src, other []byte
+	var table draftTable
+	var digest string
+	if sheet.node != "" {
+		table, digest, err = sheet.read(ctx)
 		if err != nil {
 			return fail(err)
 		}
+	} else {
+		src, err = taskInput(f.taskInput)
+		if err != nil {
+			return fail(err)
+		}
+
+		if f.taskAgainst != "" {
+			other, err = taskInput(f.taskAgainst)
+			if err != nil {
+				return fail(err)
+			}
+		}
+		// Hash each body separately to distinguish A+B from a single concatenation.
+		digest = protocol.SHA([]byte(protocol.SHA(src) + protocol.SHA(other)))
 	}
-	// Hash each body separately to distinguish A+B from a single concatenation.
-	digest := protocol.SHA([]byte(protocol.SHA(src) + protocol.SHA(other)))
 	if rec.Digest != "" && rec.Digest != digest {
 		return conflict
 	}
@@ -402,7 +467,12 @@ func (c *cliRunner) runDraft(ctx context.Context, a *Agent, cmd string, t draftT
 	if ctx.Err() != nil {
 		return fail(cancelled)
 	}
-	draft, err := t.render(src, other, rec.Date)
+	var draft localDraft
+	if sheet.node != "" {
+		draft, err = renderMorning(table, rec.Date)
+	} else {
+		draft, err = t.render(src, other, rec.Date)
+	}
 	if err != nil {
 		// Validation failures are recoverable with corrected input via resume.
 		rec.Digest = ""
@@ -418,13 +488,16 @@ func (c *cliRunner) runDraft(ctx context.Context, a *Agent, cmd string, t draftT
 		}
 	}
 	out["status"], out["counts"], out["draft"], out["replayed"] = "completed", draft.counts, draft.text, replay
-	out["sources"] = []string{filepath.Base(f.taskInput)}
-	if f.taskAgainst != "" {
-		out["sources"] = []string{filepath.Base(f.taskInput), filepath.Base(f.taskAgainst)}
+	sources := []string{filepath.Base(f.taskInput)}
+	if sheet.node != "" {
+		sources = []string{"钉钉工作表 " + sheet.area}
+	} else if f.taskAgainst != "" {
+		sources = append(sources, filepath.Base(f.taskAgainst))
 	}
+	out["sources"] = sources
 	out["next"] = "yue result " + rec.ID
 	c.result = out
-	fmt.Fprintf(c.human, "%s\n来源 A %q", draft.text, filepath.Base(f.taskInput))
+	fmt.Fprintf(c.human, "%s\n来源 A %q", draft.text, sources[0])
 	if f.taskAgainst != "" {
 		fmt.Fprintf(c.human, " · B %q", filepath.Base(f.taskAgainst))
 	}

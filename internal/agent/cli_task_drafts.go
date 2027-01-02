@@ -119,6 +119,10 @@ func morningDraft(data, _ []byte, date string) (localDraft, error) {
 	if err != nil {
 		return localDraft{}, err
 	}
+	return renderMorning(t, date)
+}
+
+func renderMorning(t draftTable, date string) (localDraft, error) {
 	name := t.column("客户", "客户名称", "客户名", "姓名", "customer", "customer_name", "name", "client")
 	due := t.column("跟进日期", "下次跟进", "下次跟进日期", "跟进截止日", "截止日期", "到期日", "日期", "due", "due_date", "date", "followup_date", "next_follow_up", "next_followup")
 	stage := t.column("进展", "进度", "阶段", "状态", "当前阶段", "跟进进展", "备注", "status", "stage", "notes", "progress")
