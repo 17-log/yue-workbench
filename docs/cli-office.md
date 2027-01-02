@@ -17,6 +17,8 @@ yue verify-connectors --json
 
 它调用已安装的三种官方工具的状态命令，包括可选的本机工具。每种工具最多等待 5 秒，不运行门户下发的任意命令，不发起登录。结果只提取必要的状态，不回传第三方 CLI 的原始输出、用户标识或令牌。官方程序可能访问本机钥匙串。Windows、macOS、WSL 分别检查各自的环境。
 
+命令行和桌面助手验证时，只会执行 PATH 中的 `dws`、`lark-cli` 或 `wecom-cli`。若工作台设置了别名（例如 `lark`），或者检测到的 `binary_path` 与 PATH 中的官方命令路径不一致，报告将显示 `auth_state=command_mismatch` 和 `verification=not_checked`。请检查工作台的命令设置，将可信的官方程序目录加入 PATH，重启终端或桌面助手后重新验证。
+
 | JSON 字段 | 判断依据 |
 |---|---|
 | `enabled_by_org` | 工作台是否对当前账号启用了这个工具。未启用时，本机仍可能安装了该工具 |

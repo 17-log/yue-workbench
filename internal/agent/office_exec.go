@@ -11,18 +11,35 @@ import (
 	"time"
 )
 
-// Only call from fixed, built-in operations. All paths must come from PATH,
-// never a manifest, server command string, or the caller's working directory.
-func officeCommand(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+// Resolve only fixed, built-in names. Keep the selected executable for all
+// steps of a verification, including WeCom's version and login status.
+type officeExecutable struct {
+	name, path string
+}
+
+func lookupOfficeExecutable(name string) (officeExecutable, error) {
 	switch name {
 	case "npm", "dws", "lark-cli", "wecom-cli":
 	default:
-		return nil, errors.New("unsupported office command")
+		return officeExecutable{}, errors.New("unsupported office command")
 	}
 	path, err := exec.LookPath(name)
 	if err != nil || !filepath.IsAbs(path) {
-		return nil, exec.ErrNotFound
+		return officeExecutable{}, exec.ErrNotFound
 	}
+	return officeExecutable{name, path}, nil
+}
+
+func officeCommand(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+	exe, err := lookupOfficeExecutable(name)
+	if err != nil {
+		return nil, err
+	}
+	return exe.command(ctx, args...)
+}
+
+func (exe officeExecutable) command(ctx context.Context, args ...string) (*exec.Cmd, error) {
+	path := exe.path
 	cmd := exec.CommandContext(ctx, path, args...)
 	if runtime.GOOS == "windows" && strings.EqualFold(filepath.Ext(path), ".cmd") {
 		// npm uses .cmd shims. Use an explicitly selected Windows shell with

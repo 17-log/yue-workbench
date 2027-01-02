@@ -948,7 +948,7 @@ func (g *LocalGUI) handleConnectorsStatusPost(w http.ResponseWriter, r *http.Req
 			if !it.Installed || it.Status != "unknown" || officeDefaults[it.Preset].Command == "" {
 				continue
 			}
-			it.officeStatus = checkOfficeStatus(r.Context(), it.Preset, g.agent.office.read)
+			it.officeStatus = checkDetectedOfficeStatus(r.Context(), it.Preset, it.Command, it.BinaryPath, g.agent.office.read)
 			it.Status, it.Detail = it.officeStatus.display()
 		}
 	}

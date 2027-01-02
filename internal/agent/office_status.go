@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"regexp"
 	"strings"
@@ -14,11 +15,12 @@ import (
 // A local identity check says nothing about a particular file, organization
 // or API permission. Keep those facts separate, even for compact output.
 type officeStatus struct {
-	AuthReady    bool   `json:"auth_ready"`
-	AuthState    string `json:"auth_state"`
-	Verification string `json:"verification"`
-	CheckedAt    string `json:"checked_at,omitempty"`
-	Permissions  string `json:"permissions"`
+	expectedCommand string
+	AuthReady       bool   `json:"auth_ready"`
+	AuthState       string `json:"auth_state"`
+	Verification    string `json:"verification"`
+	CheckedAt       string `json:"checked_at,omitempty"`
+	Permissions     string `json:"permissions"`
 }
 
 func uncheckedOffice(state string) officeStatus {
@@ -37,6 +39,8 @@ func (s officeStatus) display() (string, string) {
 		return "needs_auth", "请先在终端运行 lark-cli config init，再运行 lark-cli auth login"
 	case "unsupported_version":
 		return "unknown", "请更新企业微信 CLI 到 1.2.1 或更高版本后重试"
+	case "command_mismatch":
+		return "unknown", "未验证。请将工作台命令设为 " + s.expectedCommand + "，并确保 PATH 中的程序与检测路径一致"
 	case "timeout":
 		return "unknown", "本机工具检查超时，请检查系统钥匙串或稍后重试"
 	case "unverified":
@@ -62,7 +66,18 @@ func (b *limitedOfficeOutput) Write(p []byte) (int, error) {
 }
 
 func readOfficeStatus(ctx context.Context, name string, args ...string) ([]byte, error) {
-	cmd, err := officeCommand(ctx, name, args...)
+	exe, err := lookupOfficeExecutable(name)
+	if err != nil {
+		return nil, err
+	}
+	return exe.readStatus(ctx, name, args...)
+}
+
+func (exe officeExecutable) readStatus(ctx context.Context, name string, args ...string) ([]byte, error) {
+	if name != exe.name {
+		return nil, errors.New("unexpected office status command")
+	}
+	cmd, err := exe.command(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -76,6 +91,25 @@ func readOfficeStatus(ctx context.Context, name string, args ...string) ([]byte,
 }
 
 var wecomVersionPattern = regexp.MustCompile(`(?i)^(?:wecom-cli(?: version)?[ :]+)?v?([0-9]+\.[0-9]+\.[0-9]+(?:[-+][\w.+-]+)?)$`)
+
+// Discovery also finds aliases and files outside PATH. Never attribute one
+// program's login to another, even if the portal assigns them the same preset.
+func checkDetectedOfficeStatus(ctx context.Context, preset, command, path string, read officeRead) officeStatus {
+	official := officeDefaults[preset].Command
+	if official == "" {
+		return uncheckedOffice("unverified")
+	}
+	exe, err := lookupOfficeExecutable(official)
+	if err != nil || command != official || path != exe.path {
+		mismatch := uncheckedOffice("command_mismatch")
+		mismatch.expectedCommand = official
+		return mismatch
+	}
+	if read == nil {
+		read = exe.readStatus
+	}
+	return checkOfficeStatus(ctx, preset, read)
+}
 
 // Only built-in executables and literal arguments are eligible. A custom
 // executable, alias, portal install hint, or MCP command is never executed.

@@ -365,12 +365,8 @@ func TestLocalGUISkillsLocalPushAndConnectorStatus(t *testing.T) {
 
 	// Installed executable and a profile alone do not establish authorization.
 	localBin := filepath.Join(home, ".local", "bin")
-	if err := os.MkdirAll(localBin, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(localBin, "dws"), []byte("#!/bin/sh\necho ok\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	writeOfficeFixture(t, localBin, "dws")
+	t.Setenv("PATH", localBin)
 	if err := os.MkdirAll(filepath.Join(home, ".dws"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -492,6 +488,16 @@ func TestLocalGUISkillsLocalPushAndConnectorStatus(t *testing.T) {
 	if checks != 0 {
 		t.Fatal("passive GUI status executed a CLI")
 	}
+	// The GUI must not sync an unrelated executable's identity. Keep an
+	// extensionless fallback for discovery even on Windows.
+	writeTestFile(t, filepath.Join(localBin, "dws"), []byte("placeholder"))
+	t.Setenv("PATH", t.TempDir())
+	mismatch := doReq(http.MethodPost, "/api/connectors/status", map[string]any{"verify": true})
+	if mismatch.Code != http.StatusOK || checks != 0 || !strings.Contains(mismatch.Body.String(), `"auth_state":"command_mismatch"`) {
+		t.Fatalf("expected off-PATH command to be skipped: %s", mismatch.Body)
+	}
+	t.Setenv("PATH", localBin)
+	putConnectorCalled = false
 	connPost := doReq(http.MethodPost, "/api/connectors/status", map[string]any{"verify": true})
 	if err := json.Unmarshal(connPost.Body.Bytes(), &connOut); err != nil {
 		t.Fatal(err)

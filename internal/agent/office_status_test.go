@@ -93,12 +93,25 @@ func TestOfficeStatusConservative(t *testing.T) {
 	}
 }
 
+func writeOfficeFixture(t *testing.T, bin, command string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		command += ".cmd"
+	}
+	path := filepath.Join(bin, command)
+	writeTestFile(t, path, []byte("placeholder"))
+	if err := os.Chmod(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestOfficeStatusOptInOnly(t *testing.T) {
 	f := newCLIFixture(t)
 	bin := filepath.Join(f.home, ".local", "bin")
 	t.Setenv("PATH", bin)
 	for _, cmd := range []string{"dws", "lark-cli", "wecom-cli", "yue-test-extra"} {
-		writeTestFile(t, filepath.Join(bin, cmd), []byte("placeholder"))
+		writeOfficeFixture(t, bin, cmd)
 	}
 	calls := 0
 	f.a.office.read = func(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -127,6 +140,67 @@ func TestOfficeStatusOptInOnly(t *testing.T) {
 	}
 }
 
+func TestOfficeVerificationRequiresMatchingCommandAndPath(t *testing.T) {
+	f := newCLIFixture(t)
+	f.fallback = true // Use cached connector data as returned by the portal.
+	session, err := f.a.LoadDirectSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.a.office.read = func(context.Context, string, ...string) ([]byte, error) {
+		t.Error("queried a different tool than the displayed command")
+		return nil, nil
+	}
+	for _, tc := range []struct {
+		name, command, detected string
+		official                bool
+	}{
+		{"alias and official installed", "lark", "lark", true},
+		{"only alias installed", "lark-cli", "lark", false},
+		{"alias falls back to official", "lark", "lark-cli", true},
+		{"portal command", "custom", "custom", true},
+		{"official outside PATH", "lark-cli", "lark-cli", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			t.Setenv("PATH", bin)
+			if tc.official && tc.detected != "lark-cli" {
+				writeOfficeFixture(t, bin, "lark-cli")
+			}
+			var detected string
+			if tc.detected == "lark-cli" && !tc.official {
+				// Discovery also checks ~/.local/bin, even outside PATH.
+				detected = filepath.Join(f.home, ".local", "bin", tc.detected)
+				writeTestFile(t, detected, []byte("placeholder"))
+			} else {
+				detected = writeOfficeFixture(t, bin, tc.detected)
+			}
+			session.CLITools = []DirectMCPConnector{{Preset: "feishu_cli", Command: tc.command}}
+			if err := f.a.SaveDirectSession(session); err != nil {
+				t.Fatal(err)
+			}
+			runner := cliRunner{human: io.Discard}
+			if err := runner.command(t.Context(), f.a, "connectors", nil, commandFlags{verify: true}); err != nil {
+				t.Fatal(err)
+			}
+			row := runner.result.(DirectConnectorReport).CLITools[0]
+			if !row.EnabledByOrg || !row.Installed || row.Command != tc.command || !strings.EqualFold(row.BinaryPath, detected) || row.Status != "unknown" ||
+				row.AuthReady || row.Verification != "not_checked" || row.AuthState != "command_mismatch" ||
+				row.CheckedAt != "" || !strings.Contains(row.Detail, "lark-cli") || !strings.Contains(row.Detail, "PATH") {
+				t.Fatalf("expected actionable unverified status: %+v", row)
+			}
+		})
+	}
+	// A different PATH entry with the same filename must not replace the
+	// displayed binary between discovery and verification.
+	t.Setenv("PATH", t.TempDir())
+	writeOfficeFixture(t, os.Getenv("PATH"), "lark-cli")
+	stale := writeOfficeFixture(t, t.TempDir(), "lark-cli")
+	if got := checkDetectedOfficeStatus(t.Context(), "feishu_cli", "lark-cli", stale, f.a.office.read); got.AuthState != "command_mismatch" {
+		t.Fatal(got)
+	}
+}
+
 func TestOfficeProbeExecutable(t *testing.T) {
 	// Tiny executable fixtures exercise real command invocation and isolation.
 	home := filepath.Join(t.TempDir(), "office test")
@@ -146,6 +220,10 @@ func TestOfficeProbeExecutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := checkOfficeStatus(t.Context(), "dingtalk_cli", nil); !got.AuthReady {
+		t.Fatal(got)
+	}
+	detected := findLocalCommand(home, "dws")
+	if got := checkDetectedOfficeStatus(t.Context(), "dingtalk_cli", "dws", detected, nil); !got.AuthReady {
 		t.Fatal(got)
 	}
 	if _, err := officeCommand(t.Context(), "untrusted"); err == nil {

@@ -529,7 +529,7 @@ func (c *cliRunner) command(ctx context.Context, a *Agent, cmd string, pos []str
 			for i := range data.CLITools {
 				row := &data.CLITools[i]
 				if row.Installed && row.Status == "unknown" && officeDefaults[row.Preset].Command != "" {
-					row.officeStatus = checkOfficeStatus(ctx, row.Preset, a.office.read)
+					row.officeStatus = checkDetectedOfficeStatus(ctx, row.Preset, row.Command, row.BinaryPath, a.office.read)
 					row.Status, row.Detail = row.officeStatus.display()
 				}
 			}
