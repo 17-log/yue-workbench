@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -243,7 +244,7 @@ func (c *cliRunner) run(ctx context.Context, args []string) error {
 		command = "help"
 	}
 	var group *flag.FlagSet
-	if command == "skills" || command == "auth" || command == "agent" {
+	if command == "skills" || command == "auth" || command == "agent" || command == "tool" {
 		group = c.flags(command)
 		if err := group.Parse(rest); err != nil {
 			return err
@@ -330,7 +331,10 @@ func (c *cliRunner) run(ctx context.Context, args []string) error {
 
 	open := OpenReadOnly
 	deviceFlow := command == "auth login" && (options.start || options.resume != "")
-	preview := command == "agent setup" && !options.apply
+	if options.previewOnly && options.apply {
+		return errors.New("--dry-run 不能与 --apply 同用")
+	}
+	preview := (command == "agent setup" || command == "setup") && !options.apply || options.previewOnly || options.taskDryRun
 	if cmd.Write && !deviceFlow && !preview {
 		open = Open
 	}
@@ -377,8 +381,21 @@ func (c *cliRunner) run(ctx context.Context, args []string) error {
 			return errors.New("DESKTOP_CREDENTIAL_PIPE_REQUIRED")
 		}
 		return DesktopCredential(c.StateDir, c.desktopConfig, out)
-	case "agent setup":
+	case "setup", "agent setup":
+		if len(pos) != 0 {
+			return errors.New("配置助手请用 --target 指定目标")
+		}
+		if command == "setup" {
+			return c.setup(ctx, a, options)
+		}
 		return c.agentSetup(a, options)
+	case "find":
+		return c.find(ctx, a, pos, options)
+	case "verify-connectors":
+		options.verify = true
+		return c.command(ctx, a, "connectors", pos, options)
+	case "tool list", "tool schema", "tool status", "tool prepare", "tool run", "run", "resume", "result":
+		return c.executeTask(ctx, a, command, pos, options)
 	case "auth login":
 		return c.login(ctx, a, options)
 	case "auth logout":
@@ -653,13 +670,16 @@ func compactClients(clients []ClientSyncStatus) cliObject {
 		if client.SyncedModel != "" {
 			item["model"] = client.SyncedModel
 		}
+		if client.SkillSyncStatus != "" {
+			item["skill_sync_status"] = client.SkillSyncStatus
+		}
 		items = append(items, item)
 	}
 	return cliObject{"ok": true, "clients": items}
 }
 
 func (c *cliRunner) syncClients(ctx context.Context, a *Agent, command string, pos []string, f commandFlags) error {
-	if command == "sync" && !a.HasDirectSession() && a.State.Device != "" && f.clients == "" && f.model == "" && len(pos) == 0 {
+	if command == "sync" && !f.previewOnly && !a.HasDirectSession() && a.State.Device != "" && f.clients == "" && f.model == "" && len(pos) == 0 {
 		return a.Sync(ctx, c.once)
 	}
 	clients := splitCSV(f.clients)
@@ -672,6 +692,9 @@ func (c *cliRunner) syncClients(ctx context.Context, a *Agent, command string, p
 		}
 	} else if len(clients) == 0 {
 		clients = splitCSV(strings.Join(pos, ","))
+	}
+	if f.previewOnly {
+		return c.previewSync(ctx, a, clients, f)
 	}
 	var synced []ClientSyncStatus
 	var err error
@@ -700,6 +723,17 @@ func (c *cliRunner) syncClients(ctx context.Context, a *Agent, command string, p
 	c.result = cliObject{"ok": true, "clients": synced}
 	if c.compact {
 		c.result = compactClients(synced)
+	}
+	partial := slices.ContainsFunc(synced, func(st ClientSyncStatus) bool {
+		return st.SkillSyncStatus == "error" || st.SkillSyncStatus == "partial"
+	})
+	if partial {
+		c.result.(cliObject)["partial"] = true
+		c.result.(cliObject)["hint"] = "请运行 yue doctor 查看技能冲突，或重新执行 yue skills sync。"
+		fmt.Fprintln(c.human, "部分技能未能同步，请检查技能冲突或连接状态。")
+		if f.strictSync {
+			return errCLIPartial
+		}
 	}
 	if len(synced) == 0 {
 		fmt.Fprintln(c.human, "未检测到已安装的本地客户端目录。可通过 `-clients codex,claude_code` 显式指定写入目标。")

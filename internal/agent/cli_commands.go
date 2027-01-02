@@ -21,6 +21,8 @@ import (
 )
 
 type commandFlags struct {
+	taskFlags
+	previewOnly, strictSync                             bool
 	start, apply, scopesSet, clientNameSet              bool
 	resume                                              string
 	wait                                                time.Duration

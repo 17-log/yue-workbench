@@ -152,7 +152,7 @@ func TestB1RegistryDispatchDiscoverAndSchema(t *testing.T) {
 	for _, cmd := range cliCommands {
 		if cmd.Write {
 			args := strings.Fields(cmd.Name)
-			if cmd.Name == "agent setup" {
+			if cmd.Name == "agent setup" || cmd.Name == "setup" {
 				args = append(args, "--target", "codex", "--apply")
 			}
 			got := f.json(t, 1, append(args, "--json")...)

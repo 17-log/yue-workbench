@@ -80,6 +80,7 @@ var cliCommands = []cliCommand{
 		Flags: func(fs *flag.FlagSet, f *commandFlags) {
 			fs.StringVar(&f.targets, "target", "", "目标客户端 codex、claude_code 或 cursor，多个用逗号分隔")
 			fs.BoolVar(&f.apply, "apply", false, "应用更改，默认仅预览")
+			fs.BoolVar(&f.previewOnly, "dry-run", false, "预览助手设置，不写文件")
 		}, Output: []string{"ok", "applied", "targets", "next"}},
 	{Name: "skills search", Args: "[关键词…]", Summary: "搜索团队技能", AgentSafe: true,
 		Flags: func(fs *flag.FlagSet, f *commandFlags) {
@@ -155,6 +156,8 @@ var cliCommands = []cliCommand{
 			fs.StringVar(&f.clients, "clients", "", "客户端列表，多个用逗号分隔")
 			fs.StringVar(&f.model, "model", "", "使用的模型")
 			fs.BoolVar(&f.mcp, "mcp", true, "同步企业 MCP")
+			fs.BoolVar(&f.previewOnly, "dry-run", false, "离线查看拟修改路径、模型、技能与 MCP")
+			fs.BoolVar(&f.strictSync, "strict", false, "技能同步部分失败时退出码为 3")
 		}, Output: []string{"ok", "clients"}},
 	{Name: "restore", Aliases: []string{"restore-client"}, Args: "<客户端>", Summary: "恢复客户端配置", Write: true, Output: []string{"ok", "restored", "client"}},
 	{Name: "import", Args: "<文件或接入码>", Summary: "导入企业配置", Write: true, Output: []string{"ok", "tenant_name", "portal_url"}},
@@ -165,6 +168,11 @@ var cliCommands = []cliCommand{
 	{Name: "desktop-probe", Summary: "检查桌面配置", Hidden: true},
 	{Name: "desktop-profile", Summary: "输出桌面配置", Hidden: true},
 	{Name: "desktop-credential", Summary: "向桌面进程提供凭证", Hidden: true},
+}
+
+func init() {
+	cliCommands = append(cliCommands, workbenchCommands()...)
+	cliCommands = append(cliCommands, taskCommands()...)
 }
 
 func lookupCLICommand(name string) (cliCommand, bool) {

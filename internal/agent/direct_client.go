@@ -1965,7 +1965,12 @@ func (a *Agent) DirectSyncClients(ctx context.Context, clients []string, model s
 	}
 	chosenModel := session.EffectiveModel(model)
 
-	// Persist user's model and MCP toggle preferences.
+	targetClients, err := a.resolveDirectSyncTargets(ctx, clients)
+	if err != nil || len(targetClients) == 0 {
+		return []ClientSyncStatus{}, err
+	}
+
+	// Persist user's model and MCP toggle preferences only after validating the targets.
 	session.SelectedModel = chosenModel
 	incCopy := includeMCP
 	session.IncludeMCP = &incCopy
@@ -1992,10 +1997,6 @@ func (a *Agent) DirectSyncClients(ctx context.Context, clients []string, model s
 		SkipSkillSync:    false,
 	}
 
-	targetClients, err := a.resolveDirectSyncTargets(ctx, clients)
-	if err != nil {
-		return nil, err
-	}
 	results := make([]ClientSyncStatus, 0, len(targetClients))
 	var skillCapableTargets []string
 	for _, cid := range targetClients {
@@ -2024,7 +2025,7 @@ func (a *Agent) DirectSyncClients(ctx context.Context, clients []string, model s
 			return results, err
 		}
 		ledger := a.loadMultiClientLedger()
-		_, note := summary.outcome(syncErr)
+		outcome, note := summary.outcome(syncErr)
 		for i := range results {
 			if results[i].SupportsSkills {
 				id := results[i].ID
@@ -2035,6 +2036,7 @@ func (a *Agent) DirectSyncClients(ctx context.Context, clients []string, model s
 				a.recordClientManagedSkills(home, id, rec)
 				results[i].SyncedSkills = managedSkillCount(rec)
 				results[i].Connected = a.checkClientConnected(home, id, gatewayURL, creds.AnthropicBaseURL, rec)
+				results[i].SkillSyncStatus = outcome
 				results[i].Subtitle += " · " + note
 			}
 		}

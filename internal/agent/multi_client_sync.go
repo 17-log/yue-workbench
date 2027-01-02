@@ -82,21 +82,22 @@ type SyncCredentials struct {
 // ClientSyncStatus describes detection, gateway connection, backup, and synced asset state
 // for a single local AI tool card in the cc-switch-style switcher UI.
 type ClientSyncStatus struct {
-	ID             string   `json:"id"`
-	Title          string   `json:"title"`
-	Subtitle       string   `json:"subtitle"`
-	Mode           string   `json:"mode"` // "sync" or "export"
-	Detected       bool     `json:"detected"`
-	DetectedReason string   `json:"detected_reason,omitempty"`
-	Connected      bool     `json:"connected"`
-	HasBackup      bool     `json:"has_backup"`
-	ConfigPaths    []string `json:"config_paths"`
-	SupportsSkills bool     `json:"supports_skills"`
-	SupportsMCP    bool     `json:"supports_mcp"`
-	SyncedModel    string   `json:"synced_model,omitempty"`
-	SyncedSkills   int      `json:"synced_skills"`
-	SyncedMCP      int      `json:"synced_mcp"`
-	UpdatedAt      string   `json:"updated_at,omitempty"`
+	SkillSyncStatus string   `json:"skill_sync_status,omitempty"`
+	ID              string   `json:"id"`
+	Title           string   `json:"title"`
+	Subtitle        string   `json:"subtitle"`
+	Mode            string   `json:"mode"` // "sync" or "export"
+	Detected        bool     `json:"detected"`
+	DetectedReason  string   `json:"detected_reason,omitempty"`
+	Connected       bool     `json:"connected"`
+	HasBackup       bool     `json:"has_backup"`
+	ConfigPaths     []string `json:"config_paths"`
+	SupportsSkills  bool     `json:"supports_skills"`
+	SupportsMCP     bool     `json:"supports_mcp"`
+	SyncedModel     string   `json:"synced_model,omitempty"`
+	SyncedSkills    int      `json:"synced_skills"`
+	SyncedMCP       int      `json:"synced_mcp"`
+	UpdatedAt       string   `json:"updated_at,omitempty"`
 }
 
 // MultiClientOverview aggregates all supported local AI tool statuses plus available skills & MCPs.
