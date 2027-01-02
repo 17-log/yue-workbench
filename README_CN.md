@@ -5,14 +5,14 @@
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-176B63)](LICENSE)
 ![Go 1.26+](https://img.shields.io/badge/Go-1.26%2B-007D9C)
 ![Deploy Single Binary / Docker](https://img.shields.io/badge/Deploy-Single%20Binary%20%2F%20Docker-334155)
-![Release v1.0.6](https://img.shields.io/badge/Release-v1.0.6-176B63)
+![Release v1.3.0](https://img.shields.io/badge/Release-v1.3.0-176B63)
 
 [English](README.md) | [简体中文](README_CN.md)
 
-**自部署 YUE v1.0.6，六款客户端共用模型、预算与团队技能。** 成员用个人密钥接入 Claude Code、Codex、Cursor、Qwen Code、OpenCode 或 Cherry Studio，上游凭据留在服务端。
+**自部署 YUE v1.3.0，六款客户端共用模型、预算与团队技能。** 成员用个人密钥接入 Claude Code、Codex、Cursor、Qwen Code、OpenCode 或 Cherry Studio，上游凭据留在服务端。
 
 - **自带密钥（BYOK）** 接入 DeepSeek、OpenAI、Anthropic、Qwen/Bailian（通义千问与百炼）、Gemini、OpenRouter，也可连接 Ollama、vLLM/SGLang、NewAPI、LiteLLM 和 Sub2API。
-- **从工作台直接安装。** Docker 镜像在 `/opt/yue/cli-release` 内置 Linux x64 和 arm64 版 `yue`，通过 `/cli-install.md` 提供指南，通过 `/downloads/cli/*` 分发文件。
+- **从工作台直接安装。** Docker 镜像在 `/opt/yue/cli-release` 内置 Windows x64、macOS 双架构、Linux x64 和 arm64 版 `yue`，通过 `/cli-install.md` 提供指南，通过 `/downloads/cli/*` 分发文件。
 
 ![YUE AI Workbench 实机演示](docs/assets/yue-workbench-demo.gif)
 
@@ -152,6 +152,35 @@ Docker Compose 首次启动默认内置 5 套中文企业高频技能（`YUE_SEE
 
 用 `--json` 获取结构化输出，用 `--compact` 获取简短结果。权限、重试和退出码见[命令行指南](docs/cli-guide.md)。
 
+### 先试一个任务
+
+从工作台的 `/cli-install.md` 选择系统，校验 SHA-256 并安装。Windows 和 WSL 分别安装。先试本地任务，无需登录或提供模型密钥。用 UTF-8 保存下面两行为 `followups.csv`。
+
+```csv
+客户,跟进日期,下一步
+示例客户,2026-10-21,确认时间
+```
+
+```sh
+yue find "客户晨会" --local
+yue run ke-hu-chen-hui --input followups.csv --dry-run
+yue run ke-hu-chen-hui --input followups.csv --date 2026-10-21 --draft
+yue result --json
+```
+
+草稿附来源行号，不会自动外发。接入团队时，把示例网址换成自己的工作台。
+
+```sh
+yue setup --portal https://work.example.com --target cursor
+yue setup --portal https://work.example.com --target cursor --apply --json
+```
+
+如需登录，请本人完成浏览器授权，再执行返回的 `next_command`。接入后用 `yue find` 同时搜索内置工具和团队技能。需要限权时可以先按下节授权。
+
+- [本地任务、钉钉表格和恢复](docs/cli-tasks.md)涵盖晨会、周报和对账。
+- [办公连接器](docs/cli-office.md)说明如何用 `yue verify-connectors` 分别检查钉钉、飞书和企微个人授权。
+- [升级与回退](docs/cli-updates.md)介绍分批发布和暂停。管理员先升级服务端。旧版独立 CLI 登录后先运行 `yue update --check` 和 `yue update --yes`。1.3 起可自行选择 `yue update --auto on`，默认关闭。
+
 ### 设备授权
 
 直接运行 `yue auth login`，也可分两步登录。打开返回的 `verification_url`，核对 `user_code` 后授权。将第二条命令的 `FLOW_ID` 换成返回的 `flow_id`。密钥存入系统钥匙串，Linux 可回退到权限为 `0600` 的文件。
@@ -205,7 +234,7 @@ Compose 默认只在宿主机发布 `127.0.0.1:8780`，直接拉取预构建镜�
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `YUE_IMAGE` | Docker Compose 使用的服务端镜像，默认 `ghcr.io/17-log/yue-workbench:latest`（可固定为 `ghcr.io/17-log/yue-workbench:v1.0.6` 等版本标签）。 |
+| `YUE_IMAGE` | Docker Compose 使用的服务端镜像，默认 `ghcr.io/17-log/yue-workbench:latest`（可固定为 `ghcr.io/17-log/yue-workbench:v1.3.0` 等版本标签）。 |
 | `YUE_LISTEN` | 服务监听地址。二进制默认使用 `127.0.0.1:8780`，容器内默认使用 `0.0.0.0:8780`。 |
 | `YUE_PUBLIC_URL`、`YUE_GATEWAY_URL` | 工作台地址默认是 `http://127.0.0.1:8780`，网关地址留空时沿用工作台地址。两者均不带路径。 |
 | `YUE_DATA_DIR` | 数据目录。二进制默认用 `.yue-data`，原生部署脚本用 `.yue-selfhosted`，容器用 `/data`。 |
@@ -290,12 +319,11 @@ docker build --build-arg EDITION=enterprise -t yue-workbench:enterprise .
 
 分发多平台签名 CLI 时，先组装同版本制品，离线签署清单，再重新生成校验值，将发布目录只读挂载到 `YUE_CLI_RELEASE_DIR` 指定的位置。
 
-## v1.0.6 跨平台验证状态
+## 发布验证
 
-| 平台 | 验证进度 |
-| --- | --- |
-| Linux | 服务端、Docker 镜像及内置的 x64/arm64 版 `yue` CLI 已通过实际运行验证。 |
-| Windows 与 macOS | 桌面助手、安装包及 CLI 制品已交叉编译或完成静态构建，仍待在 Windows 和 macOS 实体机上分别进行原生冒烟测试。 |
+[发布流水线](.github/workflows/release.yml)在 Windows x64、macOS Apple Silicon 与 Intel、Linux x64 上验证安装包或应用、图形界面、旧版升级、自动升级与回退。在 Docker 中实际下载五个平台的 CLI 对照清单。Linux arm64 提供交叉构建和摘要核对。详细结果见 [GitHub Actions](https://github.com/17-log/yue-workbench/actions/workflows/release.yml)。
+
+公开社区构建未附 Windows Authenticode 或 Apple Developer ID 签名及公证。首次启动可能遇到系统拦截。请核实来源、校验清单并遵循设备管理策略。组织可用自己的证书、签名根及分发渠道构建发布。
 
 ## 本地构建与验证
 

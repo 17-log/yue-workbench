@@ -5,14 +5,14 @@
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-176B63)](LICENSE)
 ![Go 1.26+](https://img.shields.io/badge/Go-1.26%2B-007D9C)
 ![Deploy Single Binary / Docker](https://img.shields.io/badge/Deploy-Single%20Binary%20%2F%20Docker-334155)
-![Release v1.0.6](https://img.shields.io/badge/Release-v1.0.6-176B63)
+![Release v1.3.0](https://img.shields.io/badge/Release-v1.3.0-176B63)
 
 [English](README.md) | [简体中文](README_CN.md)
 
-**Self-host YUE v1.0.6 once and share models, budgets and team skills across six clients.** Give each member a personal key for Claude Code, Codex, Cursor, Qwen Code, OpenCode or Cherry Studio. Provider credentials stay on the server.
+**Self-host YUE v1.3.0 once and share models, budgets and team skills across six clients.** Give each member a personal key for Claude Code, Codex, Cursor, Qwen Code, OpenCode or Cherry Studio. Provider credentials stay on the server.
 
 - **Bring your own keys (BYOK)** for DeepSeek, OpenAI, Anthropic, Qwen/Bailian, Gemini and OpenRouter, or connect Ollama, vLLM/SGLang, NewAPI, LiteLLM and Sub2API.
-- **Install from your own portal.** Docker bundles the Linux x64 and arm64 `yue` CLI in `/opt/yue/cli-release` and serves the guide at `/cli-install.md` and binaries at `/downloads/cli/*`.
+- **Install from your own portal.** Docker bundles the `yue` CLI for Windows x64, both Mac architectures and Linux x64/arm64 in `/opt/yue/cli-release` and serves the guide at `/cli-install.md` and binaries at `/downloads/cli/*`.
 
 ![YUE AI Workbench live demo](docs/assets/yue-workbench-demo.gif)
 
@@ -152,6 +152,35 @@ Compose seeds 5 practical Chinese enterprise skill templates on first boot (`YUE
 
 Use `--json` for structured output and `--compact` for short answers. The [CLI guide](docs/cli-guide.md) covers scopes, retries and exit codes.
 
+### Try a task
+
+Choose your system at the portal’s `/cli-install.md`, verify SHA-256 and install the CLI. Install separately in Windows and WSL. Save this UTF-8 sample as `followups.csv` to try a local draft without signing in.
+
+```csv
+customer,due_date,next_action
+Example,2026-10-21,Confirm a time
+```
+
+```sh
+yue find --local
+yue run ke-hu-chen-hui --input followups.csv --dry-run
+yue run ke-hu-chen-hui --input followups.csv --date 2026-10-21 --draft
+yue result --json
+```
+
+Drafts include row references and stay local. To connect a team portal, substitute its address in both commands.
+
+```sh
+yue setup --portal https://work.example.com --target cursor
+yue setup --portal https://work.example.com --target cursor --apply --json
+```
+
+Complete any browser authorization yourself and run the returned `next_command`. Use `yue find` to search local tools and team skills. For limited access, authorize with explicit scopes first.
+
+- [Drafts and recovery](docs/cli-tasks.md) covers follow-ups, weekly reports, reconciliation and optional read-only DingTalk sheet input.
+- [Office connectors](docs/cli-office.md) explains explicit personal sign-in checks with `yue verify-connectors`.
+- [Updates and rollback](docs/cli-updates.md) covers staged rollout and pause. Upgrade the server first. Signed-in standalone clients can run `yue update --check` then `yue update --yes`. Automatic updates are opt-in starting in 1.3 with `yue update --auto on`.
+
 ### Authorize a device
 
 Run `yue auth login` interactively or split the flow below. Open `verification_url`, check `user_code` and approve. Replace `FLOW_ID` with the returned `flow_id`. The CLI stores the key in the OS keyring, with a mode `0600` file fallback on Linux.
@@ -205,7 +234,7 @@ Explicit flags override their corresponding environment variables.
 
 | Variable | Meaning |
 | --- | --- |
-| `YUE_IMAGE` | Docker Compose server image. Defaults to `ghcr.io/17-log/yue-workbench:latest` (pin e.g. `ghcr.io/17-log/yue-workbench:v1.0.6` for reproducible rollouts). |
+| `YUE_IMAGE` | Docker Compose server image. Defaults to `ghcr.io/17-log/yue-workbench:latest` (pin e.g. `ghcr.io/17-log/yue-workbench:v1.3.0` for reproducible rollouts). |
 | `YUE_LISTEN` | Server bind address. Defaults to `127.0.0.1:8780` natively and `0.0.0.0:8780` inside Docker. |
 | `YUE_PUBLIC_URL`, `YUE_GATEWAY_URL` | Portal origin (default `http://127.0.0.1:8780`) and gateway origin (defaults to the portal). Use origins without paths. |
 | `YUE_DATA_DIR` | State directory. Defaults to `.yue-data` for the binary, `.yue-selfhosted` for the native helper and `/data` in Docker. |
@@ -287,12 +316,11 @@ Follow the [customization guide](docs/customization.md) to brand the portal with
 
 For signed multi-platform CLI releases, assemble matching builds, sign the manifest offline, regenerate checksums and mount the release directory read-only at `YUE_CLI_RELEASE_DIR`.
 
-## Platform verification for v1.0.6
+## Release verification
 
-| Platform | Verification |
-| --- | --- |
-| Linux | Server, Docker image and bundled x64/arm64 `yue` CLI verified live. |
-| Windows and macOS | Desktop helpers, installers and CLI artifacts cross-compiled or statically built. Native smoke tests on physical Windows and macOS hosts are pending. |
+The [release workflow](.github/workflows/release.yml) checks installation, GUI startup, legacy upgrades, automatic upgrades and rollback on Windows x64, both Mac architectures and Linux x64. A live Docker portal serves all five CLI files for digest checks. The Linux arm64 CLI is cross-built and checksum verified. See [workflow results](https://github.com/17-log/yue-workbench/actions/workflows/release.yml).
+
+Public community packages do not include Windows Authenticode or Apple Developer ID signatures or notarization. The OS may block the first launch. Verify provenance and checksums, and follow your device policy. Organizations can build with their own certificates, signing roots and distribution channels.
 
 ## Building & Testing
 
