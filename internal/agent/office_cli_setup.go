@@ -13,12 +13,12 @@ import (
 )
 
 type officeJob struct {
-	State       string `json:"state"`
-	StepText    string `json:"step_text"`
-	Hint        string `json:"hint"`
-	Done        bool   `json:"done"`
-	LogTail     string `json:"log_tail"`
-	DownloadURL string `json:"download_url,omitempty"`
+	State         string `json:"state"`
+	StepText      string `json:"step_text"`
+	Hint          string `json:"hint"`
+	Done          bool   `json:"done"`
+	ManualCommand string `json:"manual_command,omitempty"`
+	DownloadURL   string `json:"download_url,omitempty"`
 }
 
 type officeSetup struct {
@@ -28,6 +28,7 @@ type officeSetup struct {
 	lookPath                  func(string) (string, error)
 	run                       func(context.Context, bool, string, ...string) (string, error)
 	pollInterval, authTimeout time.Duration
+	read                      officeRead
 }
 
 // Bound retained output even when npm retries or logs large diagnostics.
@@ -48,20 +49,24 @@ func (tail *officeLogTail) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-func runOfficeCommand(ctx context.Context, detached bool, name string, args ...string) (string, error) {
-	if detached {
-		cmd := exec.Command(name, args...)
+func runOfficeCommand(ctx context.Context, login bool, name string, args ...string) (string, error) {
+	cmd, err := officeCommand(ctx, name, args...)
+	if err != nil {
+		return "", err
+	}
+	if login {
+		// Only DingTalk launches its own browser. Its output must never become
+		// part of a GUI response. The caller owns the authorization timeout.
 		if err := cmd.Start(); err != nil {
 			return "", err
 		}
 		go func() { _ = cmd.Wait() }()
 		return "", nil
 	}
-	cmd := exec.CommandContext(ctx, name, args...)
 	var log officeLogTail
 	cmd.Stdout, cmd.Stderr = &log, &log
 	cmd.WaitDelay = 2 * time.Second
-	err := cmd.Run()
+	err = cmd.Run()
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
@@ -119,19 +124,16 @@ func (g *LocalGUI) runOfficeSetup(id string, c LocalConnectorStatus) {
 	if run == nil {
 		run = runOfficeCommand
 	}
-	update := func(state, text, hint, log string) {
+	update := func(state, text, hint, manual string) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		j := s.jobs[id]
 		j.State, j.StepText, j.Hint = state, text, hint
-		j.Done = state == "need_node" || state == "failed" || state == "done"
+		j.Done = state == "need_node" || state == "failed" || state == "done" || state == "manual"
 		if state == "need_node" {
 			j.DownloadURL = "https://nodejs.org/zh-cn/download"
 		}
-		j.LogTail += log
-		if len(j.LogTail) > officeLogLimit {
-			j.LogTail = j.LogTail[len(j.LogTail)-officeLogLimit:]
-		}
+		j.ManualCommand = manual
 		s.jobs[id] = j
 	}
 	if _, err := look(c.Command); err != nil {
@@ -156,43 +158,69 @@ func (g *LocalGUI) runOfficeSetup(id string, c LocalConnectorStatus) {
 			if errors.Is(err, context.DeadlineExceeded) {
 				hint = "安装超时，请检查网络后重试。"
 			}
-			update("failed", "办公工具安装失败", hint, log)
+			update("failed", "办公工具安装失败", hint, "")
 			return
 		}
-		update("authorizing", "请在浏览器中完成账号授权", "", log)
-	} else {
-		update("authorizing", "请在浏览器中完成账号授权", "", "")
 	}
-	// Only launch built-in arguments. Never execute an auth hint from the portal.
-	action := "login"
-	if c.Preset == "wecom_cli" {
-		action = "init"
-	}
-	if _, err := run(context.Background(), true, c.Command, "auth", action); err != nil {
-		update("failed", "无法启动授权", "请重新打开助手，确认办公工具已安装。", err.Error())
-		return
-	}
+	// Ignore even a previously populated token directory. Only a positive
+	// status response can finish setup, and ambiguous state never starts login.
 	interval, timeout := s.pollInterval, s.authTimeout
 	if interval <= 0 {
-		interval = time.Second
+		interval = 2 * time.Second
 	}
 	if timeout <= 0 {
 		timeout = 3 * time.Minute
 	}
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	status := checkOfficeStatus(ctx, c.Preset, s.read)
+	if status.AuthReady {
+		update("done", "本机工具报告已授权", "", "")
+		return
+	}
+	if status.AuthState == "unsupported_version" {
+		update("manual", "请更新企业微信 CLI", "完成后重新检测。", c.InstallHint)
+		return
+	}
+	if c.Preset == "feishu_cli" {
+		if status.AuthState == "needs_setup" || status.AuthState == "unknown" {
+			update("manual", "请先检查飞书应用配置", "只有首次使用且未配置时才运行第一条命令。请在终端核对授权范围。", "lark-cli config init\nlark-cli auth login")
+		} else {
+			update("manual", "请在终端核对飞书授权范围", "如需登录，请执行下方命令。", c.AuthCommand)
+		}
+		return
+	}
+	if status.AuthState != "signed_out" {
+		_, detail := status.display()
+		update("failed", "授权尚未确认", detail, "")
+		return
+	}
+	if c.Preset == "wecom_cli" {
+		// Keep the QR and authorization URL in the user's interactive terminal.
+		update("manual", "请在终端打开企微授权二维码", "请本人扫码，成功后返回这里检查。", "wecom-cli auth init --noninteractive")
+		return
+	}
+	if c.Preset != "dingtalk_cli" {
+		update("failed", "不支持该工具", "", "")
+		return
+	}
+	update("authorizing", "请在浏览器中完成钉钉授权", "", "")
+	if _, err := run(ctx, true, "dws", "auth", "login"); err != nil {
+		update("failed", "无法启动授权", "请在终端完成 dws auth login 后重试。", "")
+		return
+	}
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
-	home, _ := g.agent.userHomeDir()
-	for !hasOfficeCLIAuthState(home, c) {
+	for {
 		select {
-		case <-timer.C:
+		case <-ctx.Done():
 			update("failed", "授权等待超时", "请确认浏览器已完成登录，再试一次。", "")
 			return
 		case <-tick.C:
+			if checkOfficeStatus(ctx, c.Preset, s.read).AuthReady {
+				update("done", "本机工具报告已授权", "", "")
+				return
+			}
 		}
 	}
-	// Connector status is probed from disk on every read, with no stale cache.
-	g.inspectConnectors(context.Background(), false)
-	update("done", "办公工具已接通", "", "")
 }

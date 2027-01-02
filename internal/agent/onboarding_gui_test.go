@@ -363,7 +363,7 @@ func TestLocalGUISkillsLocalPushAndConnectorStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Create fake local dws binary + ~/.dws auth dir so local connector probe detects ready!
+	// Installed executable and a profile alone do not establish authorization.
 	localBin := filepath.Join(home, ".local", "bin")
 	if err := os.MkdirAll(localBin, 0o700); err != nil {
 		t.Fatal(err)
@@ -378,6 +378,11 @@ func TestLocalGUISkillsLocalPushAndConnectorStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	checks := 0
+	a.office.read = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		checks++
+		return mockOfficeResponse(t, name, args, true)
+	}
 	g := &LocalGUI{agent: a, token: "gui-wave2b-tok", origin: "http://127.0.0.1:29901"}
 	h := g.Handler()
 
@@ -457,7 +462,7 @@ func TestLocalGUISkillsLocalPushAndConnectorStatus(t *testing.T) {
 		t.Fatalf("unexpected structured 422 findings: %+v (raw=%s)", failOut, failRec.Body.String())
 	}
 
-	// 4. GET /api/connectors/status probes local dws CLI + ~/.dws auth dir -> ready
+	// 4. GET /api/connectors/status passively detects dws without running it.
 	connGet := doReq(http.MethodGet, "/api/connectors/status", nil)
 	if connGet.Code != http.StatusOK {
 		t.Fatalf("GET /api/connectors/status failed: %d %s", connGet.Code, connGet.Body.String())
@@ -474,17 +479,26 @@ func TestLocalGUISkillsLocalPushAndConnectorStatus(t *testing.T) {
 	for _, it := range connOut.Items {
 		if it.Slug == "dingtalk-cli" {
 			foundDWS = true
-			if !it.Installed || it.Status != "ready" {
-				t.Fatalf("expected dingtalk-cli installed & ready, got %+v", it)
+			if !it.Installed || it.Status != "unknown" || it.AuthReady || it.AuthState != "unverified" {
+				t.Fatalf("expected dingtalk-cli installed but unverified, got %+v", it)
 			}
 		}
 	}
-	if !foundDWS || connOut.ReadyCount != 1 || len(connOut.Items) != 1 || connOut.Items[0].InstallHint == "" || connOut.Items[0].AuthCommand != "dws auth login" {
-		t.Fatalf("expected dingtalk-cli ready in connector status: %+v", connOut)
+	if !foundDWS || connOut.ReadyCount != 0 || len(connOut.Items) != 3 || connOut.Items[0].InstallHint == "" || connOut.Items[0].AuthCommand != "dws auth login" {
+		t.Fatalf("expected unverified dingtalk-cli in connector status: %+v", connOut)
 	}
 
-	// 5. POST /api/connectors/status syncs status to server PUT /api/v1/client/connector-status
-	connPost := doReq(http.MethodPost, "/api/connectors/status", map[string]any{})
+	// 5. Only an explicit verification can report a signed-in account.
+	if checks != 0 {
+		t.Fatal("passive GUI status executed a CLI")
+	}
+	connPost := doReq(http.MethodPost, "/api/connectors/status", map[string]any{"verify": true})
+	if err := json.Unmarshal(connPost.Body.Bytes(), &connOut); err != nil {
+		t.Fatal(err)
+	}
+	if checks == 0 || connOut.ReadyCount < 1 || !connOut.Items[0].AuthReady || strings.Contains(connPost.Body.String(), "private-") {
+		t.Fatalf("expected confirmed and sanitized office status: %s", connPost.Body)
+	}
 	if connPost.Code != http.StatusOK || !putConnectorCalled || !strings.Contains(connPost.Body.String(), `"synced":true`) {
 		t.Fatalf("POST /api/connectors/status failed: %d put=%v body=%s", connPost.Code, putConnectorCalled, connPost.Body.String())
 	}

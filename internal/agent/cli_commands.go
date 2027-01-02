@@ -23,6 +23,7 @@ import (
 type commandFlags struct {
 	taskFlags
 	previewOnly, strictSync                             bool
+	verify                                              bool
 	start, apply, scopesSet, clientNameSet              bool
 	resume                                              string
 	wait                                                time.Duration
@@ -522,6 +523,15 @@ func (c *cliRunner) command(ctx context.Context, a *Agent, cmd string, pos []str
 		if err != nil {
 			return err
 		}
+		if f.verify {
+			for i := range data.CLITools {
+				row := &data.CLITools[i]
+				if row.Installed && row.Status == "unknown" && officeDefaults[row.Preset].Command != "" {
+					row.officeStatus = checkOfficeStatus(ctx, row.Preset, a.office.read)
+					row.Status, row.Detail = row.officeStatus.display()
+				}
+			}
+		}
 		if c.compact {
 			for i := range data.CLITools {
 				tool := &data.CLITools[i]
@@ -547,13 +557,14 @@ func (c *cliRunner) command(ctx context.Context, a *Agent, cmd string, pos []str
 
 type CLIReadiness struct {
 	DirectMCPConnector
-	Installed   bool   `json:"installed"`
-	BinaryPath  string `json:"binary_path"`
-	AuthReady   bool   `json:"auth_ready"`
-	Status      string `json:"status"`
-	Detail      string `json:"detail"`
-	InstallHint string `json:"install_hint"`
-	AuthCommand string `json:"auth_command"`
+	Installed  bool   `json:"installed"`
+	BinaryPath string `json:"binary_path"`
+	officeStatus
+	EnabledByOrg bool   `json:"enabled_by_org"`
+	Status       string `json:"status"`
+	Detail       string `json:"detail"`
+	InstallHint  string `json:"install_hint"`
+	AuthCommand  string `json:"auth_command"`
 }
 
 type MCPReadiness struct {
@@ -572,12 +583,13 @@ type DirectConnectorReport struct {
 
 func probeLocalOfficeCLIs(home string, session DirectSession, env map[string]map[string]string) []CLIReadiness {
 	tools := session.EnabledCLITools()
+	enabled := len(tools)
 	for _, id := range []string{"dingtalk_cli", "feishu_cli", "wecom_cli"} {
 		tools = append(tools, DirectMCPConnector{Preset: id, Command: officeDefaults[id].Command})
 	}
 	seen := map[string]bool{}
 	var result []CLIReadiness
-	for _, tool := range tools {
+	for i, tool := range tools {
 		preset := officePreset(tool.Preset, tool.Command)
 		id := cmp.Or(preset, tool.EffectiveSlug(), tool.Command)
 		if seen[id] {
@@ -597,18 +609,21 @@ func probeLocalOfficeCLIs(home string, session DirectSession, env map[string]map
 		path := findLocalCommand(home, candidateCommandsForConnector(local)...)
 		row := CLIReadiness{
 			DirectMCPConnector: tool, Installed: path != "", BinaryPath: path,
+			officeStatus: uncheckedOffice("unverified"), EnabledByOrg: i < enabled,
 			InstallHint: local.InstallHint, AuthCommand: local.AuthCommand,
 		}
 		missing := missingConnectorEnvKeys(tool.Slug, tool.EnvKeys, env)
 		switch {
 		case path == "":
 			row.Status, row.Detail = "not_installed", "未检测到本机命令"
+			row.AuthState = "not_installed"
 		case len(missing) > 0:
 			row.Status, row.Detail = "needs_auth", "缺少凭据 "+strings.Join(missing, ", ")
-		case preset != "" && !hasOfficeCLIAuthState(home, local):
-			row.Status, row.Detail = "needs_auth", "未检测到个人授权配置"
+			row.AuthState = "missing_credentials"
+		case preset != "":
+			row.Status, row.Detail = row.officeStatus.display()
 		default:
-			row.Status, row.Detail, row.AuthReady = "ready", "本机工具已就绪", true
+			row.Status, row.Detail = "unknown", "已安装，尚未验证自定义工具"
 		}
 		result = append(result, row)
 	}
@@ -661,13 +676,13 @@ func (a *Agent) DirectGetConnectors(ctx context.Context) (DirectConnectorReport,
 		case len(missing) > 0:
 			row.Status, row.Detail = "needs_auth", "缺少凭据 "+strings.Join(missing, ", ")
 		case m.Proxied:
-			row.Status, row.Detail = "ready", "已配置网关代理"
+			row.Status, row.Detail = "configured", "已配置网关代理，连通性与权限未验证"
 		case strings.EqualFold(m.Transport, "stdio") && findLocalCommand(home, m.Command) == "":
 			row.Status, row.Detail = "not_installed", "未检测到本机命令"
 		case m.EffectiveEndpoint() == "" && m.Command == "":
 			row.Status, row.Detail = "unknown", "尚未配置服务入口"
 		default:
-			row.Status, row.Detail = "ready", "已配置服务入口"
+			row.Status, row.Detail = "configured", "已配置服务入口，连通性与权限未验证"
 		}
 		report.MCPConnectors = append(report.MCPConnectors, row)
 	}

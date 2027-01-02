@@ -176,10 +176,10 @@ func TestOfficeCLISetupJobs(t *testing.T) {
 	for _, tc := range []struct{ preset, mode, state, command, pkg, authDir string }{
 		{"dingtalk_cli", "no_node", "need_node", "dws", "", ""},
 		{"dingtalk_cli", "install", "done", "dws", "dingtalk-workspace-cli", ".dws"},
-		{"wecom_cli", "installed", "done", "wecom-cli", "", ".wecom-cli"},
-		{"feishu_cli", "install", "done", "lark-cli", "@larksuite/cli", ".lark"},
+		{"wecom_cli", "installed", "manual", "wecom-cli", "", ".wecom-cli"},
+		{"feishu_cli", "install", "manual", "lark-cli", "@larksuite/cli", ".lark"},
 		{"wecom_cli", "denied", "failed", "wecom-cli", "@wecom/cli", ""},
-		{"feishu_cli", "timeout", "failed", "lark-cli", "@larksuite/cli", ""},
+		{"dingtalk_cli", "timeout", "failed", "dws", "dingtalk-workspace-cli", ""},
 	} {
 		t.Run(tc.preset+tc.mode, func(t *testing.T) {
 			a, _ := newWaveCatalog(t)
@@ -195,6 +195,10 @@ func TestOfficeCLISetupJobs(t *testing.T) {
 				return "", os.ErrNotExist
 			}
 			var calls []string
+			signedIn := false
+			s.read = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				return mockOfficeResponse(t, name, args, signedIn)
+			}
 			s.run = func(ctx context.Context, detached bool, name string, args ...string) (string, error) {
 				calls = append(calls, name+" "+strings.Join(args, " "))
 				if !detached {
@@ -211,6 +215,7 @@ func TestOfficeCLISetupJobs(t *testing.T) {
 					t.Error("unexpected command", name)
 				}
 				if tc.mode != "timeout" {
+					signedIn = true
 					dir := filepath.Join(a.HomeDir, tc.authDir)
 					if err := os.MkdirAll(dir, 0700); err != nil {
 						return "", err
@@ -242,12 +247,14 @@ func TestOfficeCLISetupJobs(t *testing.T) {
 			if tc.mode == "denied" && !strings.Contains(result["hint"].(string), "权限") {
 				t.Fatal(result)
 			}
-			if tc.mode != "no_node" && tc.mode != "denied" {
-				auth := tc.command + " auth login"
-				if tc.preset == "wecom_cli" {
-					auth = "wecom-cli auth init"
-				}
-				want = append(want, auth)
+			if tc.command == "dws" && tc.mode != "no_node" {
+				want = append(want, tc.command+" auth login")
+			}
+			if tc.state == "manual" && !strings.Contains(result["manual_command"].(string), tc.command+" auth") {
+				t.Fatal(result)
+			}
+			if _, leaks := result["log_tail"]; leaks {
+				t.Fatal("raw installer log was exposed")
 			}
 			if !slices.Equal(calls, want) {
 				t.Fatal(calls, want)

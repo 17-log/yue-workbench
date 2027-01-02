@@ -338,22 +338,22 @@ func TestYueCLIE2E(t *testing.T) {
 		t.Fatalf("expected 1 mcp connector, got %+v", mcps)
 	}
 	erpMCP, _ := mcps[0].(map[string]any)
-	if erpMCP["slug"] != "erp-mcp" || erpMCP["proxied"] != true || erpMCP["status"] != "ready" {
+	if erpMCP["slug"] != "erp-mcp" || erpMCP["proxied"] != true || erpMCP["status"] != "configured" {
 		t.Fatalf("unexpected erp-mcp view: %+v", erpMCP)
 	}
 	if _, hasHeaders := erpMCP["headers"]; hasHeaders {
 		t.Fatalf("connectors output must not include raw headers: %+v", erpMCP)
 	}
 	cliTools, _ := connectorsOut["cli_tools"].([]any)
-	foundDWSReady := false
+	foundDWSUnverified := false
 	for _, rawTool := range cliTools {
 		tool, _ := rawTool.(map[string]any)
-		if tool["command"] == "dws" && tool["installed"] == true && tool["auth_ready"] == true {
-			foundDWSReady = true
+		if tool["command"] == "dws" && tool["installed"] == true && tool["auth_ready"] == false && tool["auth_state"] == "unverified" && tool["enabled_by_org"] == true {
+			foundDWSUnverified = true
 		}
 	}
-	if !foundDWSReady {
-		t.Fatalf("expected ready dws in cli_tools, got %+v", cliTools)
+	if !foundDWSUnverified {
+		t.Fatalf("expected unverified dws in cli_tools, got %+v", cliTools)
 	}
 
 	doctorOut := runYueJSON(0, "doctor", "--json")

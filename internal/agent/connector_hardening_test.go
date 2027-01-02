@@ -113,12 +113,12 @@ func TestOfficeToolsExcludedFromAllClients(t *testing.T) {
 	}
 }
 
-func TestOfficeProbeUsesTenantAndRealCredentials(t *testing.T) {
+func TestPassiveOfficeProbeUsesTenantButNeverGuessesLogin(t *testing.T) {
 	a, home := newDirectTestAgent(t)
 	g := LocalGUI{agent: a}
 	ctx := context.Background()
 	items := g.probeLocalConnectors(ctx)
-	if len(items) != 1 || items[0].Preset != "dingtalk_cli" || items[0].ServerBound {
+	if len(items) != 3 || items[0].Preset != "dingtalk_cli" || items[0].ServerBound {
 		t.Fatalf("logged out: %+v", items)
 	}
 	t.Setenv("PATH", filepath.Join(home, ".local", "bin"))
@@ -144,7 +144,7 @@ func TestOfficeProbeUsesTenantAndRealCredentials(t *testing.T) {
 	if _, err := a.DirectConnectWithKey(ctx, "https://ai.example.org", false, "yue_sk_unit_test"); err != nil {
 		t.Fatal(err)
 	}
-	if got := g.probeLocalConnectors(ctx); len(got) != 1 || got[0].Preset != "dingtalk_cli" {
+	if got := g.probeLocalConnectors(ctx); len(got) != 3 || got[0].Preset != "dingtalk_cli" {
 		t.Fatal(got)
 	}
 	boot.CLITools = []DirectMCPConnector{{Preset: "dingtalk_cli", Slug: "ding", Command: "dws", Proxied: true}}
@@ -163,20 +163,15 @@ func TestOfficeProbeUsesTenantAndRealCredentials(t *testing.T) {
 	if err := os.Symlink(filepath.Join(home, "real.json"), filepath.Join(dir, "credentials.json")); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		raw   string
-		ready bool
-	}{
-		{"", false}, {"{}", false}, {"[]", false}, {`{"access_token":""}`, false}, {`{"token":"","profile":"A"}`, false},
-		{`{"ok":false,"nested":[0,null,""]}`, false}, {`"value"`, false}, {`{"ok":true}`, true},
-		{`{"access_token":"tok_123"}`, true}, {`[{"refresh_token":"tok"}]`, true}, {`{"token":"","api_key":"valid"}`, true},
-	} {
-		writeTestFile(t, filepath.Join(dir, "profile.json"), []byte(tc.raw))
+	for _, raw := range []string{"", "{}", "[]", `{"access_token":""}`, `{"token":"","profile":"A"}`,
+		`{"ok":false,"nested":[0,null,""]}`, `"value"`, `{"ok":true}`, `{"theme":"dark"}`,
+		`{"access_token":"tok_123"}`, `[{"refresh_token":"tok"}]`, `{"token":"","api_key":"valid"}`} {
+		writeTestFile(t, filepath.Join(dir, "profile.json"), []byte(raw))
 		got := g.probeLocalConnectors(ctx)
-		if len(got) != 1 || got[0].ConnectorID != "123" || got[0].InstallHint != "npm install -g dingtalk-workspace-cli" ||
+		if len(got) != 3 || got[0].ConnectorID != "123" || got[0].InstallHint != "npm install -g dingtalk-workspace-cli" ||
 			got[0].AuthCommand != "dws auth login" || !got[0].Proxied || got[0].DocsURL == "" || !got[0].Installed ||
-			(tc.ready && got[0].Status != "ready") || (!tc.ready && got[0].Status != "needs_auth") {
-			t.Errorf("profile %s: %+v", tc.raw, got)
+			got[0].Status != "unknown" || got[0].AuthReady || got[0].AuthState != "unverified" || got[1].ServerBound || got[2].ServerBound {
+			t.Errorf("profile %s: %+v", raw, got)
 		}
 	}
 	boot.CLITools = []DirectMCPConnector{{Preset: "feishu_cli", Slug: "fly", InstallHint: "custom install"}}
@@ -188,12 +183,12 @@ func TestOfficeProbeUsesTenantAndRealCredentials(t *testing.T) {
 	writeTestFile(t, filepath.Join(home, ".lark-cli", "profile.yaml"), []byte("# key: ignored\ntoken: ''\n"))
 	writeTestFile(t, filepath.Join(home, ".config", "wecom-cli", "config.toml"), []byte("token = \"ok\"\n"))
 	got := g.probeLocalConnectors(ctx)
-	if len(got) != 2 || got[0].Command != "lark-cli" || got[0].Status != "needs_auth" || got[0].InstallHint != "custom install" ||
-		got[1].Preset != "wecom_cli" || got[1].Status != "ready" {
+	if len(got) != 3 || got[0].Command != "lark-cli" || got[0].Status != "unknown" || got[0].InstallHint != "custom install" ||
+		got[1].Preset != "wecom_cli" || got[1].Status != "unknown" || !got[1].ServerBound || got[2].ServerBound {
 		t.Fatal(got)
 	}
 	writeTestFile(t, filepath.Join(home, ".lark-cli", "account"), []byte("user: abc"))
-	if got := g.probeLocalConnectors(ctx); got[0].Status != "ready" {
+	if got := g.probeLocalConnectors(ctx); got[0].Status != "unknown" || got[0].AuthReady {
 		t.Fatal(got)
 	}
 }

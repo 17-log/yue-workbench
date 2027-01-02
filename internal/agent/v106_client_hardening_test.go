@@ -36,6 +36,9 @@ func TestV106OfficeCLIPresetsCanonicalContract(t *testing.T) {
 				return "", os.ErrNotExist
 			}
 			var calls []string
+			a.office.read = func(_ context.Context, name string, args ...string) ([]byte, error) {
+				return mockOfficeResponse(t, name, args, true)
+			}
 			a.office.run = func(_ context.Context, _ bool, name string, args ...string) (string, error) {
 				calls = append(calls, name+" "+strings.Join(args, " "))
 				return "", nil
@@ -45,7 +48,7 @@ func TestV106OfficeCLIPresetsCanonicalContract(t *testing.T) {
 			waitWave(t, func() bool { return waveGUI(t, a, "GET", path+"?job="+id, "", 200)["done"] == true })
 			a.office.mu.Lock()
 			defer a.office.mu.Unlock()
-			if a.office.latest[tc.preset] != id || a.office.jobs[id].State != "done" || !slices.Equal(calls, []string{install, auth}) {
+			if a.office.latest[tc.preset] != id || a.office.jobs[id].State != "done" || !slices.Equal(calls, []string{install}) {
 				t.Fatal(calls, a.office.jobs)
 			}
 		})

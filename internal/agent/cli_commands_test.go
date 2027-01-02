@@ -214,12 +214,14 @@ func TestCLIReadCommands(t *testing.T) {
 							t.Errorf("missing %s in %v", k, row)
 						}
 					}
-					if row["command"] == "dws" && row["auth_ready"] != true || row["command"] == "lark-cli" && row["status"] != "needs_auth" {
+					if row["auth_ready"] != false || row["verification"] != "not_checked" || row["permissions"] != "not_checked" ||
+						row["command"] == "dws" && (row["auth_state"] != "unverified" || row["enabled_by_org"] != true) ||
+						row["command"] == "lark-cli" && (row["status"] != "unknown" || row["enabled_by_org"] != false) {
 						t.Error(row)
 					}
 				}
 				mcp := full["mcp_connectors"].([]any)
-				if mcp[0].(cliObject)["proxied"] != true || mcp[1].(cliObject)["status"] != "needs_auth" {
+				if mcp[0].(cliObject)["proxied"] != true || mcp[0].(cliObject)["status"] != "configured" || mcp[1].(cliObject)["status"] != "needs_auth" {
 					t.Fatal(mcp)
 				}
 			case "doctor":

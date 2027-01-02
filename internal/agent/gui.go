@@ -50,6 +50,7 @@ type RedactedPushFinding struct {
 
 // LocalConnectorStatus describes local readiness of an office CLI or MCP connector.
 type LocalConnectorStatus struct {
+	officeStatus
 	Package      string   `json:"-"`
 	ConnectorID  string   `json:"connector_id,omitempty"`
 	Slug         string   `json:"slug"`
@@ -912,7 +913,8 @@ func (g *LocalGUI) handleConnectorsStatusPost(w http.ResponseWriter, r *http.Req
 		Detail      string `json:"detail"`
 	}
 	var in struct {
-		Items []statusOverride `json:"items"`
+		Items  []statusOverride `json:"items"`
+		Verify bool             `json:"verify"`
 	}
 	if r.Body != nil {
 		raw, err := io.ReadAll(io.LimitReader(r.Body, 128<<10))
@@ -940,6 +942,16 @@ func (g *LocalGUI) handleConnectorsStatusPost(w http.ResponseWriter, r *http.Req
 
 	items := g.probeLocalConnectors(r.Context())
 
+	if in.Verify {
+		for i := range items {
+			it := &items[i]
+			if !it.Installed || it.Status != "unknown" || officeDefaults[it.Preset].Command == "" {
+				continue
+			}
+			it.officeStatus = checkOfficeStatus(r.Context(), it.Preset, g.agent.office.read)
+			it.Status, it.Detail = it.officeStatus.display()
+		}
+	}
 	// Apply explicit overrides if provided.
 	if len(in.Items) > 0 {
 		byKey := map[string]int{}
@@ -1165,8 +1177,10 @@ func (g *LocalGUI) inspectConnectors(ctx context.Context, queryServer bool) []Lo
 			}
 		}
 	}
-	if len(byPreset) == 0 {
-		add(LocalConnectorStatus{Preset: "dingtalk_cli"})
+	for _, id := range []string{"dingtalk_cli", "feishu_cli", "wecom_cli"} {
+		if _, found := byPreset[id]; !found {
+			add(LocalConnectorStatus{Preset: id})
+		}
 	}
 
 	for i := range items {
@@ -1175,7 +1189,9 @@ func (g *LocalGUI) inspectConnectors(ctx context.Context, queryServer bool) []Lo
 		if it.Kind == "" {
 			it.Kind = "mcp"
 		}
-		prevStatus := strings.ToLower(strings.TrimSpace(it.Status))
+		if it.Preset != "" && isOfficeCLIPresetOrCmd(*it) {
+			it.officeStatus = uncheckedOffice("not_installed")
+		}
 		isCLI := strings.EqualFold(it.Kind, "cli_tool") || strings.EqualFold(it.Transport, "stdio")
 		if isCLI {
 			cmds := candidateCommandsForConnector(*it)
@@ -1194,31 +1210,20 @@ func (g *LocalGUI) inspectConnectors(ctx context.Context, queryServer bool) []Lo
 			it.Installed = true
 			it.BinaryPath = binPath
 
-			if isOfficeCLIPresetOrCmd(*it) {
-				if hasOfficeCLIAuthState(home, *it) {
-					it.Status = "ready"
-					it.Detail = fmt.Sprintf("已检测到 %s，个人授权资料已接通", filepath.Base(binPath))
-				} else {
-					it.Status = "needs_auth"
-					it.Detail = fmt.Sprintf("已安装 %s，待完成个人账号授权登录", filepath.Base(binPath))
-				}
-				continue
-			}
-
 			if len(it.EnvKeys) > 0 {
 				missing := missingConnectorEnvKeys(it.Slug, it.EnvKeys, savedEnv)
 				if len(missing) > 0 {
-					it.Status = "needs_auth"
-					it.Detail = fmt.Sprintf("已安装 %s，待填写环境变量：%s", filepath.Base(binPath), strings.Join(missing, ", "))
-				} else {
-					it.Status = "ready"
-					it.Detail = fmt.Sprintf("已检测到 %s 且个人凭据已配置", filepath.Base(binPath))
+					it.Status, it.Detail = "needs_auth", "待填写环境变量："+strings.Join(missing, ", ")
+					it.officeStatus = uncheckedOffice("missing_credentials")
+					continue
 				}
-				continue
 			}
-
-			it.Status = "ready"
-			it.Detail = fmt.Sprintf("本机工具 %s 已就绪", filepath.Base(binPath))
+			if isOfficeCLIPresetOrCmd(*it) {
+				it.officeStatus = uncheckedOffice("unverified")
+				it.Status, it.Detail = it.officeStatus.display()
+			} else {
+				it.Status, it.Detail = "unknown", "已安装，尚未验证自定义工具"
+			}
 			continue
 		}
 
@@ -1233,10 +1238,8 @@ func (g *LocalGUI) inspectConnectors(ctx context.Context, queryServer bool) []Lo
 			}
 		}
 		if strings.TrimSpace(it.EndpointURL) != "" {
-			it.Status = "ready"
-			it.Detail = "企业 MCP 服务入口已配置"
-		} else if prevStatus != "" {
-			it.Status = prevStatus
+			it.Status = "unknown"
+			it.Detail = "企业 MCP 服务入口已配置，连通性与权限未验证"
 		} else {
 			it.Status = "unknown"
 			it.Detail = "尚未配置 MCP 端点地址"

@@ -618,12 +618,12 @@
     busyKey = "connectors:sync";
     renderPreserveScroll();
     try {
-      const res = await api("/api/connectors/status", "POST", {});
+      const res = await api("/api/connectors/status", "POST", { verify: true });
       connectorsStatus = res;
       if (res.sync_error) {
         toast(t("已完成本机检测，工作台同步提示：", "Probed locally; server sync notice: ") + localizedError(res.sync_error), true);
       } else {
-        toast((isTech() && lang === "zh" && res.message) || t("已完成办公工具检测并同步状态", "Office connectors probed and synced"));
+        toast((isTech() && lang === "zh" && res.message) || (res.synced ? t("已检测并同步状态", "Connector status synced") : t("本机检测完成", "Checked on this device")));
       }
     } catch (e) {
       toastError(e);
@@ -982,11 +982,11 @@
       if (readyConns > 0) {
         connTone = "ok";
         connIcon = "✓";
-        connText = `${t("授权资料已接通", "Ready")} (${readyConns}/${connItems.length})`;
+        connText = `${t("本机已授权", "Signed in")} (${readyConns}/${connItems.length})`;
       } else if (needsAuthConns > 0) {
         connTone = "warn";
         connIcon = "!";
-        connText = `${t("待完成授权", "Needs Auth")} (${needsAuthConns})`;
+        connText = `${t("待验证授权", "Check sign-in")} (${needsAuthConns})`;
       } else {
         connTone = "neutral";
         connIcon = "○";
@@ -1809,7 +1809,7 @@
   }
 
   function officeReady(c) {
-    return c.status === "ready" || c.status === "authorized" || c.authorized || c.ready;
+    return c.status === "ready" && c.auth_ready === true;
   }
 
   function renderConnectorCommands(c) {
@@ -1829,14 +1829,19 @@
     const ready = officeReady(c);
     const installed = ready || c.installed || c.status === "needs_auth";
     const retry = job?.state === "failed" || job?.state === "need_node";
-    const pending = job && !retry && job.state !== "legacy";
+    const manual = job?.state === "manual";
+    const pending = job && !retry && !manual && job.state !== "legacy";
     const name = {
       dingtalk_cli: t("钉钉", "DingTalk"),
       feishu_cli: t("飞书", "Feishu"),
       wecom_cli: t("企业微信", "WeCom"),
     }[preset];
-    const status = ready ? t("已接通", "Connected") : installed ? t("需要登录", "Needs sign-in") : t("未安装", "Not installed");
-    const label = retry ? t("再试一次", "Try again") : installed ? t("重新授权", "Reauthorize") : t("一键安装并授权", "Install and authorize");
+    const status = ready ? t("本机已授权", "Signed in locally")
+      : manual ? t("需手动确认", "Action required")
+      : c.status === "needs_auth" ? t("需要登录", "Needs sign-in")
+      : installed ? t("授权未验证", "Sign-in unverified") : t("未安装", "Not installed");
+    const label = retry ? t("再试一次", "Try again") : manual || ready ? t("重新检测", "Check again")
+      : installed ? t("检测并引导授权", "Check and set up") : t("安装并设置", "Install and set up");
     let progress = "";
     if (job?.state === "legacy") {
       return `<article class="setup-card">
@@ -1848,6 +1853,11 @@
     if (job?.state === "need_node") {
       const url = safeWebURL(job.download_url) || "https://nodejs.org/zh-cn/download";
       progress = `<div class="callout warn mt-sm">${t("需要先安装一个小组件（Node.js），", "Install Node.js first. ")}<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t("点这里下载", "Download here")}</a></div>`;
+    } else if (manual) {
+      const hint = preset === "feishu_cli"
+        ? t("首次使用且还没有飞书应用配置时才执行 config init。请在终端确认授权范围，完成后重新检测。", "Only use config init if no app is configured. Confirm the permissions in a terminal, then check again.")
+        : t("请在终端执行下方命令。如出现二维码，请本人扫码后重新检测。", "Run the command in a terminal. Scan the QR code if shown, then check again.");
+      progress = `<div class="callout warn mt-sm">${esc(hint)}<pre class="mono">${esc(job.manual_command || "")}</pre></div>`;
     } else if (retry) {
       progress = `<div class="callout err mt-sm">${errorHtml(job.error || { message: job.step_text, hint: job.hint }, t("设置失败", "Setup failed"))}</div>`;
     } else if (pending) {
@@ -1860,8 +1870,9 @@
         </div>
         <button class="btn sm ${ready ? "" : "soft"}" data-action="office-cli-setup" data-preset="${esc(preset)}" ${pending ? "disabled" : ""}>${label}</button>
       </div>
+      <div class="subtle mt-xs">${c.server_bound ? t("团队已启用", "Enabled for this account") : t("可选本机工具", "Optional local tool")}${ready ? t(" · 具体业务权限待确认", " · Task permissions not checked") : ""}</div>
+      ${!manual && c.verification === "inconclusive" ? `<div class="subtle mt-xs">${esc(t(c.detail, "Could not verify sign-in. Check in the official CLI."))}</div>` : ""}
       ${progress}${isTech() ? renderConnectorCommands(c) : ""}
-      ${isTech() && job?.log_tail ? `<pre class="mono">${esc(job.log_tail)}</pre>` : ""}
     </article>`;
   }
 
@@ -1881,11 +1892,16 @@
         const step = await api("/api/office-cli/setup?job=" + encodeURIComponent(jobID));
         if (officeJobs.get(preset) !== job) return;
         Object.assign(job, step);
-        if (step.state === "failed" || step.state === "need_node") break;
+        if (["failed", "need_node", "manual"].includes(step.state)) break;
         if (step.state === "done" || step.done) {
           officeJobs.delete(preset);
-          toast(t("办公工具已接通", "Office tool connected"));
+          toast(t("本机工具报告已授权", "The CLI reports an active sign-in"));
           await loadConnectorsStatus();
+          const row = connectorsStatus?.items?.find((c) => c.preset === preset);
+          if (row?.installed) {
+            Object.assign(row, { status: "ready", auth_ready: true, auth_state: "authorized", verification: "local_cli" });
+            renderPreserveScroll();
+          }
           return;
         }
         if (!["checking", "installing", "authorizing"].includes(step.state)) {
@@ -1956,7 +1972,7 @@
             </div>` : ""}
           </article>`;
         }).join("")}</div>`
-      : `<div class="empty-box mt-sm">${connectorsLoading ? t("正在检测办公工具…", "Checking office tools…") : t("点击「检测并同步状态」查看本机办公工具。", "Select Probe & Sync Status to check your office tools.")}</div>`;
+      : `<div class="empty-box mt-sm">${connectorsLoading ? t("正在检测办公工具…", "Checking office tools…") : t("点击「核验本机授权并同步状态」查看本机办公工具。", "Check sign-in and sync status to inspect local tools.")}</div>`;
 
     return `
         <section class="card">
@@ -1965,7 +1981,7 @@
               <h2>${t("办公工具", "Office tools")}</h2>
             </div>
             <div class="actions">
-              <button type="button" class="btn primary sm" data-action="sync-connectors-status" ${busyKey === "connectors:sync" ? "disabled" : ""}>${busyKey === "connectors:sync" ? t("检测同步中…", "Probing…") : t("检测并同步状态", "Probe & Sync Status")}</button>
+              <button type="button" class="btn primary sm" data-action="sync-connectors-status" ${busyKey === "connectors:sync" ? "disabled" : ""}>${busyKey === "connectors:sync" ? t("检测同步中…", "Probing…") : t("核验本机授权并同步状态", "Check sign-in and sync status")}</button>
             </div>
           </div>
           ${connectorsHtml}
