@@ -25,6 +25,7 @@ type CLIOptions struct {
 }
 
 type cliRunner struct {
+	explicitState bool
 	CLIOptions
 	asJSON, compact, allowHTTP, noBrowser, confirm, once, help bool
 	portal, desktopConfig                                      string
@@ -292,7 +293,15 @@ func (c *cliRunner) run(ctx context.Context, args []string) (runErr error) {
 			}
 		}
 	}
+	markState := func(f *flag.Flag) {
+		if f.Name == "state-dir" && c.StateDir != "" {
+			c.explicitState = true
+		}
+	}
+	fs.Visit(markState)
+	sub.Visit(markState)
 	if group != nil {
+		group.Visit(markState)
 		group.Visit(visit)
 	}
 	sub.Visit(visit)
@@ -714,7 +723,12 @@ func compactClients(clients []ClientSyncStatus) cliObject {
 }
 
 func (c *cliRunner) syncClients(ctx context.Context, a *Agent, command string, pos []string, f commandFlags) error {
-	if command == "sync" && !f.previewOnly && !a.HasDirectSession() && a.State.Device != "" && f.clients == "" && f.model == "" && len(pos) == 0 {
+	if command == "sync" && !a.HasDirectSession() && a.State.Device != "" && f.clients == "" && f.model == "" && len(pos) == 0 {
+		if f.previewOnly {
+			c.result = cliObject{"ok": true, "applied": false, "network": false, "mode": "device_tasks", "once": c.once, "next": "旧设备同步会联网领取并处理任务，指定 --once 可只运行一轮。"}
+			fmt.Fprintln(c.human, c.result.(cliObject)["next"])
+			return nil
+		}
 		return a.Sync(ctx, c.once)
 	}
 	clients := splitCSV(f.clients)
@@ -729,6 +743,9 @@ func (c *cliRunner) syncClients(ctx context.Context, a *Agent, command string, p
 		clients = splitCSV(strings.Join(pos, ","))
 	}
 	if f.previewOnly {
+		if command == "sync-clients" && !a.HasDirectSession() {
+			return errors.New("旧设备的 sync-clients 不支持客户端预览，请先登录并使用 sync --clients <目标> --dry-run")
+		}
 		return c.previewSync(ctx, a, clients, f)
 	}
 	var synced []ClientSyncStatus

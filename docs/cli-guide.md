@@ -36,7 +36,7 @@ yue result --json
 
 输出为带来源的草稿，不会自动外发。`result` 默认仅查回执。用 `yue tool list` 查看周报、表格对账等本地工具，`yue tool schema ke-hu-chen-hui` 查看输入要求。指定钉钉表格需要另行安装并授权 dws。先用 `yue connectors` 检查配置，愿意执行本机办公 CLI 的登录查询时再运行 `yue verify-connectors`。具体文件能否读取取决于用户权限。
 
-同步模型前用 `yue sync --clients cursor --dry-run` 核对路径和范围。确认后用 `yue sync --clients cursor --strict`，无需同步 MCP 时两步都加 `--mcp=false`。部分失败返回退出码 3，检查各客户端的 `skill_sync_status`。
+同步模型前用 `yue sync --clients codex --dry-run` 核对配置路径、技能和只读规则。确认后用 `yue sync --clients codex --strict`。Cursor 仅同步 MCP 与技能。注意 `--mcp=false` 会清除 YUE 受管的 MCP 条目并保留其他条目，可能新建配置文件。只想安装工作台技能时用 `setup`。部分失败返回退出码 3，检查各客户端的 `skill_sync_status`。
 
 ## 升级独立 CLI
 

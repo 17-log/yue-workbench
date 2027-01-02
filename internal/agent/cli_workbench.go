@@ -6,6 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -134,7 +137,7 @@ func (c *cliRunner) setup(ctx context.Context, a *Agent, f commandFlags) error {
 			if flow == "" || strings.Trim(flow, "-_.0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
 				return errors.New("工作台返回的登录流程编号无效")
 			}
-			next := "yue setup --target " + target + " --apply --resume " + flow + " --json"
+			next := c.loginContinuation(data, "setup --target "+target+" --apply --resume "+flow+" --json")
 			data["applied"], data["targets"], data["portal_url"], data["next"], data["next_command"] = false, rows, portal, next, next
 			c.result = data
 			if f.resume == "" {
@@ -215,18 +218,62 @@ func (c *cliRunner) previewSync(ctx context.Context, a *Agent, clients []string,
 	if err != nil {
 		return err
 	}
+	home, err := a.userHomeDir()
+	if err != nil {
+		return err
+	}
 	rows := []cliObject{}
 	for _, st := range ov.Clients {
 		if !slices.Contains(ids, st.ID) {
 			continue
 		}
-		row := cliObject{"id": st.ID, "mode": st.Mode, "detected": st.Detected, "paths": st.ConfigPaths,
-			"model": f.model, "skills": st.SupportsSkills, "mcp": st.SupportsMCP && f.mcp}
-		if f.model == "" {
-			row["model"] = ov.SelectedModel
+		paths := a.pathsForClient(home, st.ID)
+		files := slices.Concat(paths.configFiles, paths.skillRoots)
+		model := strings.TrimSpace(f.model)
+		if model == "" {
+			model = ov.SelectedModel
 		}
+		if st.ID == "cursor" {
+			model = ""
+		}
+		action := "sync_managed"
+		if !f.mcp {
+			action = "remove_managed"
+		}
+		if st.Mode == "export" {
+			action = "export_profile"
+		}
+		row := cliObject{"id": st.ID, "mode": st.Mode, "detected": st.Detected,
+			"model": model, "model_write": st.ID != "cursor", "skills": st.SupportsSkills,
+			"mcp": st.SupportsMCP && f.mcp, "mcp_action": action}
+		if st.SupportsSkills {
+			if _, _, root, ok := a.resolveSkillTargetDir(home, st.ID); ok {
+				meta, _, err := a.setupMetaSkill(home, st.ID, root, false)
+				if err != nil {
+					return err
+				}
+				row["meta_skill_paths"] = meta
+				files = append(files, meta...)
+			}
+		}
+		if os.Getenv("YUE_NO_CLI_ALLOWLIST") != "1" {
+			switch st.ID {
+			case "codex":
+				row["allowlist"] = codexRulesPath(home)
+				files = append(files, codexRulesPath(home))
+			case "claude_code":
+				row["allowlist"] = filepath.Join(home, ".claude", "settings.json")
+			}
+		}
+		row["paths"] = files
 		rows = append(rows, row)
-		fmt.Fprintln(c.human, st.Title, st.ConfigPaths, "模型", row["model"], "技能", row["skills"], "MCP", row["mcp"])
+		fmt.Fprintln(c.human, st.Title, files, "模型", model, "技能", row["skills"], "MCP", action)
+		if action == "remove_managed" {
+			fmt.Fprintln(c.human, "将清除受管 MCP 项，保留其他项，可能新建配置文件。")
+		}
+		if row["allowlist"] != nil {
+			fmt.Fprintln(c.human, "只读命令规则", row["allowlist"])
+		}
 	}
 	c.result = cliObject{"ok": true, "applied": false, "network": false, "clients": rows, "next": "确认路径并移除 --dry-run 后执行同步。"}
 	fmt.Fprintln(c.human, "仅预览，未修改文件。")
@@ -274,4 +321,17 @@ func (cmd cliCommand) effects() cliObject {
 		e["background_update"] = "only_if_enabled_and_due"
 	}
 	return e
+}
+
+// Use argv for automation. Quote user-selected paths only for the local shell.
+func (c *cliRunner) loginContinuation(data cliObject, suffix string) string {
+	if !c.explicitState {
+		return "yue " + suffix
+	}
+	data["next_args"] = append([]string{"--state-dir", c.StateDir}, strings.Fields(suffix)...)
+	path := strings.ReplaceAll(c.StateDir, "'", "'\\''")
+	if runtime.GOOS == "windows" {
+		path = strings.ReplaceAll(c.StateDir, "'", "''")
+	}
+	return "yue --state-dir '" + path + "' " + suffix
 }

@@ -198,6 +198,9 @@ func (c *cliRunner) deviceLogin(ctx context.Context, a *Agent, portal string, al
 		if p.FlowID == "" {
 			p.FlowID = uuid.NewString()
 		}
+		if strings.Trim(p.FlowID, "-_.0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
+			return errors.New("工作台返回的登录流程编号无效")
+		}
 		data, err := json.Marshal(p)
 		if err != nil {
 			return err
@@ -207,12 +210,13 @@ func (c *cliRunner) deviceLogin(ctx context.Context, a *Agent, portal string, al
 		}
 		out := cliObject{"ok": true, "status": "pending", "flow_id": p.FlowID, "portal_url": portal,
 			"verification_url": p.VerificationURL, "user_code": p.UserCode, "expires_in": auth.ExpiresIn, "interval": p.Interval,
-			"client_name": name, "scope_mode": "full", "next_command": p.nextCommand()}
+			"client_name": name, "scope_mode": "full"}
+		out["next_command"] = c.loginContinuation(out, strings.TrimPrefix(p.nextCommand(), "yue "))
 		if len(f.scopes) > 0 {
 			out["scope_mode"], out["requested_scopes"] = "scoped", f.scopes
 		}
 		c.result = out
-		fmt.Fprintf(c.human, "请打开 %s 并输入授权码 %s\n%s\n", p.VerificationURL, p.UserCode, p.nextCommand())
+		fmt.Fprintf(c.human, "请打开 %s 并输入授权码 %s\n%s\n", p.VerificationURL, p.UserCode, out["next_command"])
 	} else {
 		fmt.Fprintf(c.Stderr, "请打开 %s 并输入授权码 %s\n", p.VerificationURL, p.UserCode)
 	}
@@ -313,9 +317,11 @@ func (c *cliRunner) pollDeviceLogin(ctx context.Context, a *Agent, p pendingCLIL
 			return errors.New("工作台返回未知的设备授权状态")
 		}
 		if resume && (c.once || f.wait == 0 || waitCtx.Err() != nil || !time.Now().Before(deadline)) {
-			c.result = cliObject{"ok": true, "status": "pending", "flow_id": p.FlowID, "retry_after": interval,
-				"expires_in": max(0, int(time.Until(p.ExpiresAt).Seconds())), "next_command": p.nextCommand()}
-			fmt.Fprintln(c.human, "等待授权，请稍后运行", p.nextCommand())
+			out := cliObject{"ok": true, "status": "pending", "flow_id": p.FlowID, "retry_after": interval,
+				"expires_in": max(0, int(time.Until(p.ExpiresAt).Seconds()))}
+			out["next_command"] = c.loginContinuation(out, strings.TrimPrefix(p.nextCommand(), "yue "))
+			c.result = out
+			fmt.Fprintln(c.human, "等待授权，请稍后运行", out["next_command"])
 			return nil
 		}
 	}

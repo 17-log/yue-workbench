@@ -92,3 +92,49 @@ func TestDryRunCannotBeSwallowedByMissingValue(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewShowsMCPRemovalMetaSkillsAndRules(t *testing.T) {
+	t.Setenv("YUE_NO_CLI_ALLOWLIST", "")
+	t.Setenv("YUE_NO_META_SKILL", "")
+	t.Setenv("YUE_CODEX_SKILLS_DIR", "")
+	f := newCLIFixture(t)
+	result := f.json(t, 0, "sync", "--clients", "codex,cursor", "--model", "demo", "--mcp=false", "--dry-run", "--json")
+	rows := result["clients"].([]any)
+	if len(rows) != 2 {
+		t.Fatal(result)
+	}
+	for _, raw := range rows {
+		row := raw.(cliObject)
+		if row["mcp_action"] != "remove_managed" {
+			t.Fatal(row)
+		}
+		switch row["id"] {
+		case "codex":
+			if row["allowlist"] != codexRulesPath(f.home) || !strings.Contains(fmt.Sprint(row["meta_skill_paths"]), filepath.Join(".agents", "skills", metaSkillSlug)) || row["model"] != "demo" {
+				t.Fatal(row)
+			}
+		case "cursor":
+			if row["model_write"] != false || row["model"] != "" || row["allowlist"] != nil || strings.Contains(fmt.Sprint(row["paths"]), "rules") {
+				t.Fatal(row)
+			}
+		default:
+			t.Fatal(row)
+		}
+	}
+	if !fileMissing(codexRulesPath(f.home)) || !fileMissing(filepath.Join(f.home, ".cursor", "mcp.json")) {
+		t.Fatal("preview wrote configuration")
+	}
+}
+
+func TestCustomStateContinuation(t *testing.T) {
+	t.Setenv("YUE_AGENT_NO_BROWSER", "1")
+	f := newCLIHandlerFixture(t, false, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"authorization_id":"xyz-1","device_code":"device","user_code":"ABCD1234","verification_url":%q,"interval":1,"expires_in":600}`, waveOrigin+"/?authorize=xyz-1")
+	})
+	dir := filepath.Join(t.TempDir(), "other state")
+	got := f.json(t, 0, "--state-dir", dir, "setup", "--apply", "--portal", waveOrigin, "--target", "cursor", "--json")
+	args := got["next_args"].([]any)
+	if args[0] != "--state-dir" || args[1] != dir || args[2] != "setup" || !strings.Contains(fieldText(got, "next_command"), dir) {
+		t.Fatal(got)
+	}
+}
