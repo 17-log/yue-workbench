@@ -78,3 +78,17 @@ func TestSyncOfflinePreviewAndStrictSkillFailure(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDryRunCannotBeSwallowedByMissingValue(t *testing.T) {
+	f := newCLIFixture(t)
+	for _, args := range [][]string{
+		{"sync", "--clients", "codex", "--model", "--dry-run"},
+		{"run", "weekly-report", "--input", "--dry-run"},
+		{"--portal", "-dry-run", "setup", "--apply", "--target", "cursor"},
+	} {
+		got := f.json(t, 1, append(args, "--json")...)
+		if !strings.Contains(fieldText(got, "error"), "未能解析 --dry-run") {
+			t.Fatal(got)
+		}
+	}
+}

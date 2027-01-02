@@ -299,6 +299,23 @@ func (c *cliRunner) run(ctx context.Context, args []string) (runErr error) {
 	if err != nil {
 		return err
 	}
+	// A missing value such as "--model --dry-run" must never silently
+	// convert a requested preview into a real write.
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		key, value, hasValue := strings.Cut(arg, "=")
+		if key != "--dry-run" && key != "-dry-run" {
+			continue
+		}
+		if hasValue && (value == "0" || strings.EqualFold(value, "false") || strings.EqualFold(value, "f")) {
+			continue
+		}
+		if !options.previewOnly && !options.taskDryRun {
+			return errors.New("未能解析 --dry-run，请检查前一参数是否缺值")
+		}
+	}
 	c.human = c.Stdout
 	if c.machine() {
 		c.human = io.Discard
