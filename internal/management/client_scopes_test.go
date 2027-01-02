@@ -112,7 +112,7 @@ func TestV104A2MigratedPATAllLegacyClientEndpoints(t *testing.T) {
 	}
 	version := push["version_id"].(string)
 	for path, keys := range map[string]string{
-		"bootstrap":                "server_version tenant user key portal_url gateway_url quota default_model models mcp_connectors cli_tools skills_count signing_public_key_b64 signing_key_id signing_public_keys_b64",
+		"bootstrap":                "server_version deployment_protocol_version tenant user key portal_url gateway_url quota default_model models mcp_connectors cli_tools skills_count signing_public_key_b64 signing_key_id signing_public_keys_b64",
 		"skills":                   "skills complete signing_public_key_b64 signing_key_id signing_public_keys_b64",
 		"skills/search":            "ok query match total items",
 		"skills/sales-report/show": "ok skill_id version_id slug display_name summary scenario version category tags is_default installed_by_me has_scripts risk_level required_connectors author_name risk_findings files steps_preview skill_md skill_md_clean install_command",

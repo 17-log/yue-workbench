@@ -15,8 +15,8 @@ func TestVersionMatchesMacBundle(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"CFBundleVersion", "CFBundleShortVersionString"} {
-		if !strings.Contains(string(plist), "<key>"+key+"</key><string>"+Version+"</string>") {
-			t.Errorf("Info.plist %s must match %s", key, Version)
+		if !strings.Contains(string(plist), "<key>"+key+"</key><string>"+ProductVersion+"</string>") {
+			t.Errorf("Info.plist %s must match %s", key, ProductVersion)
 		}
 	}
 }

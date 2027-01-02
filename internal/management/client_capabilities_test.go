@@ -19,8 +19,8 @@ func TestV104A8CapabilitiesRoutesVisibilityAndRecentSkills(t *testing.T) {
 	e.call(e.admin, "POST", "/api/v1/tenant/connectors", connectorInput{Preset: "dingtalk_cli"}, 201, nil)
 	e.call(e.admin, "POST", "/api/v1/tenant/connectors", connectorInput{Slug: "remote", Name: "Remote", EndpointURL: "https://example.test/tools"}, 201, nil)
 	out := v104Get(e.a2Env, e.token, "capabilities")
-	requireV104Keys(t, out, "ok api_version server_version features scopes skills connectors cli endpoints")
-	if out["ok"] != true || out["api_version"] != float64(1) || out["server_version"] != protocol.ProductVersion || j(out["features"]) != `{"cli_release":true,"device_login":true,"scoped_tokens":true}` {
+	requireV104Keys(t, out, "ok api_version server_version deployment_protocol_version features scopes skills connectors cli endpoints")
+	if out["ok"] != true || out["api_version"] != float64(1) || out["server_version"] != protocol.ProductVersion || out["deployment_protocol_version"] != protocol.Version || j(out["features"]) != `{"cli_release":true,"device_login":true,"scoped_tokens":true}` {
 		t.Fatal(out)
 	}
 	scopes := out["scopes"].(map[string]any)
