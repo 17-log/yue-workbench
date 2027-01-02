@@ -18,4 +18,8 @@ for attempt in {1..45}; do
   fi
   sleep 1
 done
-python3 scripts/check_yue_release.py --portal "$base" --manifest "$context/cli/cli-release.json"
+if ! python3 scripts/check_yue_release.py --portal "$base" --manifest "$context/cli/cli-release.json"; then
+  docker exec "$cid" ls -la /opt/yue/cli-release/
+  docker logs "$cid" 2>&1 | grep 'CLI 发布清单不可用' | tail -3 >&2 || true
+  exit 1
+fi

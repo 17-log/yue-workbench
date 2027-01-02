@@ -17,8 +17,13 @@ RUN apk add --no-cache ca-certificates tzdata wget \
     && chown -R yue:yue /data /dist
 WORKDIR /app
 COPY --chmod=0755 server/yue-server-${TARGETARCH} /usr/local/bin/yue-server
-COPY --chmod=0644 cli/* /opt/yue/cli-release/
+# The staging script gives files mode 0644. Keep directories traversable
+# by the service account, including parents created by the COPY step.
+COPY cli/ /opt/yue/cli-release/
+RUN chmod 0755 /opt /opt/yue /opt/yue/cli-release
 USER yue
+RUN test -s /opt/yue/cli-release/cli-release.json && \
+    for file in /opt/yue/cli-release/*; do test -r "$file" || exit 1; done
 ENV YUE_EDITION=${EDITION} \
     YUE_CLI_RELEASE_DIR=/opt/yue/cli-release \
     YUE_AUTO_INIT=true \
