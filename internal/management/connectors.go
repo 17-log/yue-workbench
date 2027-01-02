@@ -304,7 +304,7 @@ func enrichConnectorView(c *connectorView) {
 	switch {
 	case c.Preset == "dingtalk_cli" || c.Command == "dws":
 		c.AuthCommand = "dws auth login"
-		c.Package = "@dingtalk-real-ai/dws"
+		c.Package = "dingtalk-workspace-cli"
 		c.InstallHint = "npm install -g " + c.Package
 		c.DocsURL = "https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli"
 	case c.Preset == "feishu_cli" || c.Command == "lark" || c.Command == "lark-cli":
@@ -313,8 +313,8 @@ func enrichConnectorView(c *connectorView) {
 		c.InstallHint = "npm install -g " + c.Package
 		c.DocsURL = "https://github.com/larksuite/cli"
 	case c.Preset == "wecom_cli" || c.Command == "wecom-cli":
-		c.AuthCommand = "wecom-cli auth login"
-		c.Package = "@wecom/wecom-cli"
+		c.AuthCommand = "wecom-cli auth init"
+		c.Package = "@wecom/cli"
 		c.InstallHint = "npm install -g " + c.Package
 		c.DocsURL = "https://github.com/WecomTeam/wecom-cli"
 	default:

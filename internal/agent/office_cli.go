@@ -12,7 +12,7 @@ var officeDefaults = map[string]LocalConnectorStatus{
 	"dingtalk_cli": {
 		Preset: "dingtalk_cli",
 		Slug:   "dingtalk-cli", Name: "钉钉办公 CLI (dws)", Command: "dws",
-		Package: "@dingtalk-real-ai/dws", InstallHint: "npm install -g @dingtalk-real-ai/dws", AuthCommand: "dws auth login",
+		Package: "dingtalk-workspace-cli", InstallHint: "npm install -g dingtalk-workspace-cli", AuthCommand: "dws auth login",
 		DocsURL: "https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli",
 	},
 	"feishu_cli": {
@@ -24,7 +24,7 @@ var officeDefaults = map[string]LocalConnectorStatus{
 	"wecom_cli": {
 		Preset: "wecom_cli",
 		Slug:   "wecom-cli", Name: "企业微信 CLI (wecom-cli)", Command: "wecom-cli",
-		Package: "@wecom/wecom-cli", InstallHint: "npm install -g @wecom/wecom-cli", AuthCommand: "wecom-cli auth login",
+		Package: "@wecom/cli", InstallHint: "npm install -g @wecom/cli", AuthCommand: "wecom-cli auth init",
 		DocsURL: "https://github.com/WecomTeam/wecom-cli",
 	},
 }

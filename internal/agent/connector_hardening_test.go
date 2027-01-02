@@ -173,7 +173,7 @@ func TestOfficeProbeUsesTenantAndRealCredentials(t *testing.T) {
 	} {
 		writeTestFile(t, filepath.Join(dir, "profile.json"), []byte(tc.raw))
 		got := g.probeLocalConnectors(ctx)
-		if len(got) != 1 || got[0].ConnectorID != "123" || got[0].InstallHint != "npm install -g @dingtalk-real-ai/dws" ||
+		if len(got) != 1 || got[0].ConnectorID != "123" || got[0].InstallHint != "npm install -g dingtalk-workspace-cli" ||
 			got[0].AuthCommand != "dws auth login" || !got[0].Proxied || got[0].DocsURL == "" || !got[0].Installed ||
 			(tc.ready && got[0].Status != "ready") || (!tc.ready && got[0].Status != "needs_auth") {
 			t.Errorf("profile %s: %+v", tc.raw, got)

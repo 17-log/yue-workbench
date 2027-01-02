@@ -13,13 +13,13 @@ import (
 )
 
 func TestV106OfficeCLIPresetsCanonicalContract(t *testing.T) {
-	for _, tc := range []struct{ preset, cmd, pkg, dir string }{
-		{"feishu_cli", "lark-cli", "@larksuite/cli", ".lark"},
-		{"dingtalk_cli", "dws", "@dingtalk-real-ai/dws", ".dws"},
-		{"wecom_cli", "wecom-cli", "@wecom/wecom-cli", ".wecom-cli"},
+	for _, tc := range []struct{ preset, cmd, pkg, dir, auth string }{
+		{"feishu_cli", "lark-cli", "@larksuite/cli", ".lark", "lark-cli auth login"},
+		{"dingtalk_cli", "dws", "dingtalk-workspace-cli", ".dws", "dws auth login"},
+		{"wecom_cli", "wecom-cli", "@wecom/cli", ".wecom-cli", "wecom-cli auth init"},
 	} {
 		t.Run(tc.preset, func(t *testing.T) {
-			install, auth := "npm install -g "+tc.pkg, tc.cmd+" auth login"
+			install, auth := "npm install -g "+tc.pkg, tc.auth
 			c := LocalConnectorStatus{Preset: tc.preset}
 			applyOfficeDefaults(&c)
 			for _, got := range []LocalConnectorStatus{officeDefaults[tc.preset], c} {

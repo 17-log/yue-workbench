@@ -23,7 +23,7 @@ func (a skillTestAPI) connector(t *testing.T, input connectorInput) connectorVie
 
 func TestConnectorCLIHealthAndSafeExports(t *testing.T) {
 	a := newSkillTestAPI(t)
-	presets := map[string]string{"dingtalk_cli": "dws auth login", "feishu_cli": "lark-cli auth login", "wecom_cli": "wecom-cli auth login"}
+	presets := map[string]string{"dingtalk_cli": "dws auth login", "feishu_cli": "lark-cli auth login", "wecom_cli": "wecom-cli auth init"}
 	for preset, auth := range presets {
 		c := a.connector(t, connectorInput{Preset: preset})
 		var health map[string]any

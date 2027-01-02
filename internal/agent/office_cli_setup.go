@@ -163,7 +163,12 @@ func (g *LocalGUI) runOfficeSetup(id string, c LocalConnectorStatus) {
 	} else {
 		update("authorizing", "请在浏览器中完成账号授权", "", "")
 	}
-	if _, err := run(context.Background(), true, c.Command, "auth", "login"); err != nil {
+	// Only launch built-in arguments. Never execute an auth hint from the portal.
+	action := "login"
+	if c.Preset == "wecom_cli" {
+		action = "init"
+	}
+	if _, err := run(context.Background(), true, c.Command, "auth", action); err != nil {
 		update("failed", "无法启动授权", "请重新打开助手，确认办公工具已安装。", err.Error())
 		return
 	}

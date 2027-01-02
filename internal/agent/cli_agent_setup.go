@@ -61,10 +61,10 @@ func (c *cliRunner) agentSetup(a *Agent, f commandFlags) error {
 		fmt.Fprintln(c.human, title, map[bool]string{true: "更新技能或规则", false: "无需更改"}[changed || rules])
 	}
 	next := "请重启或新开一个 " + strings.Join(titles, " / ") + " 会话"
-	c.result = cliObject{"ok": true, "applied": f.apply, "targets": rows, "next": next}
 	if !f.apply {
 		next = "仅预览，添加 --apply 以应用更改。"
 	}
+	c.result = cliObject{"ok": true, "applied": f.apply, "targets": rows, "next": next}
 	fmt.Fprintln(c.human, next)
 	return nil
 }

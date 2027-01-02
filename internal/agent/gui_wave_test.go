@@ -175,10 +175,10 @@ func TestOfficeCLISetupJobs(t *testing.T) {
 	const path = "/api/office-cli/setup"
 	for _, tc := range []struct{ preset, mode, state, command, pkg, authDir string }{
 		{"dingtalk_cli", "no_node", "need_node", "dws", "", ""},
-		{"dingtalk_cli", "install", "done", "dws", "@dingtalk-real-ai/dws", ".dws"},
+		{"dingtalk_cli", "install", "done", "dws", "dingtalk-workspace-cli", ".dws"},
 		{"wecom_cli", "installed", "done", "wecom-cli", "", ".wecom-cli"},
 		{"feishu_cli", "install", "done", "lark-cli", "@larksuite/cli", ".lark"},
-		{"wecom_cli", "denied", "failed", "wecom-cli", "@wecom/wecom-cli", ""},
+		{"wecom_cli", "denied", "failed", "wecom-cli", "@wecom/cli", ""},
 		{"feishu_cli", "timeout", "failed", "lark-cli", "@larksuite/cli", ""},
 	} {
 		t.Run(tc.preset+tc.mode, func(t *testing.T) {
@@ -243,7 +243,11 @@ func TestOfficeCLISetupJobs(t *testing.T) {
 				t.Fatal(result)
 			}
 			if tc.mode != "no_node" && tc.mode != "denied" {
-				want = append(want, tc.command+" auth login")
+				auth := tc.command + " auth login"
+				if tc.preset == "wecom_cli" {
+					auth = "wecom-cli auth init"
+				}
+				want = append(want, auth)
 			}
 			if !slices.Equal(calls, want) {
 				t.Fatal(calls, want)

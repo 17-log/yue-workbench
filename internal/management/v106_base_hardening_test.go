@@ -140,10 +140,10 @@ func TestV106SelfHostedWalletPositiveNegativeAndOverDeduction(t *testing.T) {
 
 func TestV106UnifiedOfficeCLIPresets(t *testing.T) {
 	e := newA2Env(t)
-	for _, tc := range []struct{ preset, slug, name, cmd, pkg, docs string }{
-		{"feishu_cli", "feishu-cli", "飞书办公 CLI", "lark-cli", "@larksuite/cli", "https://github.com/larksuite/cli"},
-		{"dingtalk_cli", "dingtalk-cli", "钉钉办公 CLI (dws)", "dws", "@dingtalk-real-ai/dws", "https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli"},
-		{"wecom_cli", "wecom-cli", "企业微信 CLI (wecom-cli)", "wecom-cli", "@wecom/wecom-cli", "https://github.com/WecomTeam/wecom-cli"},
+	for _, tc := range []struct{ preset, slug, name, cmd, pkg, docs, auth string }{
+		{"feishu_cli", "feishu-cli", "飞书办公 CLI", "lark-cli", "@larksuite/cli", "https://github.com/larksuite/cli", "lark-cli auth login"},
+		{"dingtalk_cli", "dingtalk-cli", "钉钉办公 CLI (dws)", "dws", "dingtalk-workspace-cli", "https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli", "dws auth login"},
+		{"wecom_cli", "wecom-cli", "企业微信 CLI (wecom-cli)", "wecom-cli", "@wecom/cli", "https://github.com/WecomTeam/wecom-cli", "wecom-cli auth init"},
 	} {
 		const path = "/api/v1/tenant/connectors"
 		var c connectorView
@@ -154,7 +154,7 @@ func TestV106UnifiedOfficeCLIPresets(t *testing.T) {
 		var health connectorView
 		e.call(e.admin, "POST", path+"/"+c.ID+"/test", nil, 200, &health)
 		for _, v := range []connectorView{c, health} {
-			if v.Slug != tc.slug || v.Command != tc.cmd || v.Package != tc.pkg || v.InstallHint != "npm install -g "+tc.pkg || v.AuthCommand != tc.cmd+" auth login" || v.DocsURL != tc.docs {
+			if v.Slug != tc.slug || v.Command != tc.cmd || v.Package != tc.pkg || v.InstallHint != "npm install -g "+tc.pkg || v.AuthCommand != tc.auth || v.DocsURL != tc.docs {
 				t.Fatal(v)
 			}
 		}

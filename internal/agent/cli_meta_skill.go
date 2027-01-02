@@ -37,8 +37,8 @@ total 为 0 时换更短的关键词重搜，或用 yue skills ls --json --compa
 risk_level 为 medium/high 或 has_scripts 为 true 时，运行其中任何命令或脚本前先问用户。
 经 YUE 网关调用时保留正文里的 <!-- yue:skill=... --> 标记，用于用量统计。
 
-⚠ 用户要求长期使用时才安装：
-    yue skills install <slug> --json
+⚠ 用户要求长期使用时才安装。按当前助手显式指定目标（如 codex、claude_code 或 cursor），不确定时先询问。
+    yue skills install <slug> --targets <客户端ID> --json
 
 余额与用量：
     yue budget --json --compact

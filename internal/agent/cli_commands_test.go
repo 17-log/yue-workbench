@@ -367,6 +367,28 @@ func TestCLIErrorsAndPartialResults(t *testing.T) {
 	}
 }
 
+func TestSkillInstallSuggestionMatchesSingleAgent(t *testing.T) {
+	t.Setenv("YUE_NO_META_SKILL", "")
+	f := newCLIFixture(t)
+	check := func(want string) {
+		t.Helper()
+		for _, flag := range []string{"--json", "--compact"} {
+			got := f.json(t, 0, "skills", "show", "weekly", flag)
+			if got["install_command"] != want {
+				t.Fatal(got)
+			}
+		}
+	}
+	const base = "yue skills install weekly"
+	check(base)
+	f.json(t, 0, "agent", "setup", "--target", "cursor", "--json")
+	check(base)
+	f.json(t, 0, "agent", "setup", "--target", "cursor", "--apply", "--json")
+	check(base + " --targets cursor")
+	f.json(t, 0, "agent", "setup", "--target", "claude_code", "--apply", "--json")
+	check(base)
+}
+
 func TestCLIMetaSkill(t *testing.T) {
 	f := newCLIFixture(t)
 	ctx := context.Background()

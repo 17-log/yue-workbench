@@ -293,7 +293,10 @@ func TestV105AgentSetupNoProviderOverwrite(t *testing.T) {
 				t.Fatal(got)
 			}
 		}
-		if len(rows) == 3 && got["next"] != "请重启或新开一个 Codex / Claude Code / Cursor 会话" {
+		if !apply && got["next"] != "仅预览，添加 --apply 以应用更改。" {
+			t.Fatal(got)
+		}
+		if apply && len(rows) == 3 && got["next"] != "请重启或新开一个 Codex / Claude Code / Cursor 会话" {
 			t.Fatal(got)
 		}
 		return rows
@@ -312,7 +315,7 @@ func TestV105AgentSetupNoProviderOverwrite(t *testing.T) {
 	if got := f.json(t, 1, "agent", "setup", "--target", "codex,unknown", "--apply", "--json"); got["code"] != "CLI_ERROR" || !fileMissing(extra) {
 		t.Fatal(got)
 	}
-	if sum := fmt.Sprintf("%x", sha256.Sum256([]byte(metaSkillMD))); sum != "50989a5b5710b876e809fc82fb8abc8e2aa966019a49118a1f88b51143db211e" || len(metaSkillMD) != 1820 {
+	if sum := fmt.Sprintf("%x", sha256.Sum256([]byte(metaSkillMD))); sum != "d088516e358468eb4d01cad0bd57198ecbaad4a0e0ebb233a233474c878f3b9f" || len(metaSkillMD) != 1944 {
 		t.Fatal(sum)
 	}
 	codexRow := setup("codex", true, true)[0].(cliObject)
@@ -885,6 +888,10 @@ func TestV105PushShareURLAndRawWarning(t *testing.T) {
 		{"", false, ""}, {"low", false, ""}, {"medium", false, "medium"}, {"high", false, "high"}, {"", true, "low，含脚本"}, {"low", true, "low，含脚本"}, {"high", true, "high，含脚本"},
 	} {
 		risk, scripts = tc.level, tc.scripts
+		short := f.json(t, 0, "skills", "show", "weekly", "--compact")
+		if short["risk_level"] != risk || short["has_scripts"] != scripts || (risk != "" && short["risk"] != risk) {
+			t.Fatal(short)
+		}
 		var out, stderr bytes.Buffer
 		exit := RunCLI(t.Context(), []string{"skills", "show", "weekly", "--raw"}, CLIOptions{HomeDir: f.home, StateDir: f.a.Dir, Stdout: &out, Stderr: &stderr})
 		want := ""

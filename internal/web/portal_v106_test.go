@@ -4,14 +4,14 @@ import "testing"
 
 func TestV106OfficeCLIPresetsUnifiedWeb(t *testing.T) {
 	v105Run(t, `
-for (const [key, command, pkg] of [
-  ["dingtalk_cli","dws","@dingtalk-real-ai/dws"],
-  ["feishu_cli","lark-cli","@larksuite/cli"],
-  ["wecom_cli","wecom-cli","@wecom/wecom-cli"]
+for (const [key, command, pkg, auth] of [
+  ["dingtalk_cli","dws","dingtalk-workspace-cli","dws auth login"],
+  ["feishu_cli","lark-cli","@larksuite/cli","lark-cli auth login"],
+  ["wecom_cli","wecom-cli","@wecom/cli","wecom-cli auth init"]
 ]) {
   const p = OFFICE_CONNECTOR_PRESETS[key];
   assert.deepEqual([p.command,p.package,p.install_hint,p.auth_command],
-    [command,pkg,"npm install -g "+pkg,command+" auth login"]);
+    [command,pkg,"npm install -g "+pkg,auth]);
 }
 `)
 }

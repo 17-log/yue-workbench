@@ -144,6 +144,35 @@ func amount(data cliObject, key, currency string, fx float64) string {
 	return currency + " " + strings.TrimPrefix(value, "¥")
 }
 
+// Preserve the server's command for unconfigured and multi-client machines.
+// A single managed assistant has an unambiguous target for the suggested command.
+// The command line defaults and explicit --targets retain their existing behavior.
+func (a *Agent) suggestSkillTarget(data cliObject) {
+	slug := fieldText(data, "slug")
+	command := fieldText(data, "install_command")
+	if slug == "" || command != "yue skills install "+slug {
+		return
+	}
+	targets, err := a.DirectSkillTargets()
+	if err != nil {
+		return
+	}
+	var selected string
+	for _, target := range targets {
+		meta, _ := readLocalSkillMeta(filepath.Join(target.AbsPath, metaSkillSlug))
+		if meta == nil || !meta.BuiltinMeta || meta.ManagedBy != metaSkillSlug || meta.Slug != metaSkillSlug {
+			continue
+		}
+		if selected != "" {
+			return
+		}
+		selected = target.ID
+	}
+	if selected != "" {
+		data["install_command"] = command + " --targets " + selected
+	}
+}
+
 func compactSkill(data cliObject) cliObject {
 	out := cliObject{
 		"slug": data["slug"], "name": data["display_name"], "summary": data["summary"],
@@ -241,9 +270,16 @@ func (c *cliRunner) command(ctx context.Context, a *Agent, cmd string, pos []str
 			_, err = io.WriteString(c.Stdout, rawMD)
 			return err
 		}
+		a.suggestSkillTarget(data)
 		c.result = data
 		if c.compact {
 			sk := compactSkill(data)
+			// Keep the legacy "risk" key and preserve false vs an absent field.
+			for _, key := range []string{"risk_level", "has_scripts"} {
+				if value, ok := data[key]; ok {
+					sk[key] = value
+				}
+			}
 			sk["ok"], sk["skill_md_clean"], sk["install_command"] = true, cleanMD, data["install_command"]
 			c.result = sk
 		}

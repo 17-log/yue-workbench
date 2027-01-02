@@ -52,6 +52,17 @@ yue agent setup --target codex --apply --json
 
 这一步安装工作台技能，并为 Codex 和 Claude Code 添加只读命令规则。Cursor 只安装技能。现有模型和 MCP 配置保持不变。完成后新开一个会话，试着询问「团队有哪些客户晨会技能？」
 
+## 为当前助手安装团队技能
+
+浏览技能后，先核对目标客户端。只给 Cursor 安装「客户晨会」时，用下面两条命令查看详情、确认后安装。
+
+```sh
+yue skills show ke-hu-chen-hui --json
+yue skills install ke-hu-chen-hui --targets cursor --json
+```
+
+只配置了一个受管助手时，技能详情中的标准安装建议会带上该客户端。直接省略 `--targets` 仍默认安装到 Codex 和 Claude Code。多个目标请用逗号分隔。运行 `yue skills list --compact` 查看安装目标。
+
 ## 只读命令
 
 下表省略命令开头的 `yue`。加 `--json` 获取结构化结果，加 `--compact` 获取精简结果。

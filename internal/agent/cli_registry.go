@@ -89,7 +89,7 @@ var cliCommands = []cliCommand{
 		}, Output: []string{"ok", "query", "total", "items"}},
 	{Name: "skills show", Args: "<slug>", Summary: "查看技能内容", AgentSafe: true,
 		Flags:  func(fs *flag.FlagSet, f *commandFlags) { fs.BoolVar(&f.raw, "raw", false, "输出技能原文") },
-		Output: []string{"ok", "slug", "display_name", "version", "skill_md", "skill_md_clean", "install_command"}},
+		Output: []string{"ok", "slug", "display_name", "version", "skill_md", "skill_md_clean", "install_command", "risk_level", "has_scripts"}},
 	{Name: "skills list", Aliases: []string{"skills ls"}, AgentSafeAliases: []string{"skills ls"}, Summary: "列出团队技能和安装状态", AgentSafe: true, Output: []string{"ok", "total", "skills"}},
 	{Name: "skills local", Summary: "扫描本机技能", AgentSafe: true, Output: []string{"ok", "total", "skills"}},
 	{Name: "skills install", Args: "<slug>", Summary: "安装团队技能", Write: true, Flags: installTargetFlags,
